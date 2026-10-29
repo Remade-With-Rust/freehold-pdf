@@ -12,6 +12,9 @@ rust-version = "1.95"
 repository = "https://github.com/storytold/pdfcraft"
 
 [workspace.dependencies]
+# Remade With Rust: pure-Rust allocator (a double free aborts instead of handing one block to
+# two owners). Each program declares it once, in apps/*/src/main.rs; libraries never do.
+rusty_alloc-api = "2.2.7"
 # Shared frontend components; engines remain independent of egui.
 craft-ui = { git = "https://github.com/storytold/craft-libs", version = "0.1.0", rev = "5c874d51eeb3de70e735c8ce87a59a7dedd47675", features = ["serde"] }
 # Quit the macOS way (#1136): ⌘Q asks about unsaved changes, and closing quits through `terminate:`.
@@ -109,6 +112,8 @@ codegen-units = 1
 
 # Vendored, patched third-party crates (see vendor/README.md). Each patch is meant to go upstream.
 [patch.crates-io]
+# Remade With Rust: serde_json fork with byte-identical output, for the whole dependency graph.
+serde_json = { git = "https://github.com/Remade-With-Rust/rusty_json_turbo", rev = "fedea2aa8025f4d7fd4eb02ea6041fbbee4d4d34" }
 hayro-interpret = { path = "vendor/hayro-interpret" }
 hayro = { path = "vendor/hayro" }
 hayro-syntax = { path = "vendor/hayro-syntax" }

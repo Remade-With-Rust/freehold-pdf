@@ -10,6 +10,7 @@ publish = false
 workspace = true
 
 [dependencies]
+rusty_alloc-api = { workspace = true }
 pdfcraft-ui-egui = { workspace = true }
 eframe = { workspace = true, features = ["default_fonts", "glow", "persistence", "accesskit"] }
 egui = { workspace = true }
