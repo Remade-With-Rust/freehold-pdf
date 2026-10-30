@@ -14,7 +14,8 @@ sha256 = "6eee0b34db6529f26235bfc07fa1fdb9030b8e7b0b10ede271ca9242cb491919"
 #
 # [[asset]]    a file in this repository (committed or vendored); `sha256` must match the file.
 # [[bundled]]  a file compiled into PdfCraft by a Cargo dependency (its crate version must match Cargo.lock).
-# [[fetched]]  downloaded at build time by xtask (never committed), pinned by `sha256`.
+# [[fetched]]  put in place at build time by xtask (never committed), pinned by `sha256`: downloaded
+#              from `url`, or copied from the local FFai model cache (`ffai_cache`, `<model>/<file>`).
 # [[build_input]] an optional build input outside this repository (e.g. craft-fonts via CRAFT_FONTS_DIR);
 #              never committed or downloaded here, its own repository attributes each file.
 #
@@ -3285,30 +3286,43 @@ usage = "1x + 2x HiDPI 16-colour palette TIFF copied into the macOS DMG by packa
 sha256 = "f46881724a6621f3686a612a79dbdce4f7dbe9e2025610e44c9a094341334c2c"
 
 [[fetched]]
-file = "text-detection.rten"
-url = "https://ocrs-models.s3-accelerate.amazonaws.com/text-detection.rten"
-title = "Ocrs text detection model"
-author = "Robert Knight (ocrs-models; trained on HierText, CC-BY-SA-4.0)"
-source = "https://github.com/robertknight/ocrs-models (the models ocrs downloads; model card: https://huggingface.co/robertknight/ocrs, cc-by-sa-4.0)"
-licence = "CC-BY-SA-4.0"
-licence_url = "https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt"
-licence_sha256 = "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5"
+file = "ppocrv5-mobile-det/det-fused.safetensors"
+ffai_cache = "ppocrv5-mobile-det/det-fused.safetensors"
+title = "PP-OCRv5 mobile text detection model (DBNet / PP-LCNetV3), fused for FFai Carmenta"
+author = "PaddlePaddle Authors (PaddleOCR PP-OCRv5_mobile_det); converted to safetensors and BatchNorm-fused by Remade With Rust (FFai Carmenta, tools/carmenta_mobiledet_fuse.py)"
+source = "https://github.com/PaddlePaddle/PaddleOCR (PP-OCRv5_mobile_det, Apache-2.0); conversion pinned by ffai-carmenta 0.12.0 models/ppocrv5-mobile-det.toml"
+licence = "Apache-2.0"
+licence_url = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+licence_sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 kind = "model"
-usage = "Scan & OCR: finds words on page images (cargo xtask models)"
-sha256 = "f15cfb56bd02c4bf478a20343986504a1f01e1665c2b3a0ad66340f054b1b5ca"
+usage = "Scan & OCR: finds the text lines on page images (cargo xtask models)"
+sha256 = "7aa0fe33ac821b4df1c26c216a715a8e82f0cbf8df42321a959a25fb944a8d6d"
 
 [[fetched]]
-file = "text-recognition.rten"
-url = "https://ocrs-models.s3-accelerate.amazonaws.com/text-recognition.rten"
-title = "Ocrs text recognition model"
-author = "Robert Knight (ocrs-models; trained on HierText, CC-BY-SA-4.0)"
-source = "https://github.com/robertknight/ocrs-models (the models ocrs downloads; model card: https://huggingface.co/robertknight/ocrs, cc-by-sa-4.0)"
-licence = "CC-BY-SA-4.0"
-licence_url = "https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt"
-licence_sha256 = "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5"
+file = "ppocrv5-mobile-rec/rec.safetensors"
+ffai_cache = "ppocrv5-mobile-rec/rec.safetensors"
+title = "PP-OCRv5 mobile text recognition model (SVTR, 18,385-class CTC), for FFai Carmenta"
+author = "PaddlePaddle Authors (PaddleOCR PP-OCRv5_mobile_rec); converted to safetensors by Remade With Rust (FFai Carmenta, tools/carmenta_svtr_prepare.py)"
+source = "https://github.com/PaddlePaddle/PaddleOCR (PP-OCRv5_mobile_rec, Apache-2.0); conversion pinned by ffai-carmenta 0.12.0 models/ppocrv5-mobile-rec.toml"
+licence = "Apache-2.0"
+licence_url = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+licence_sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 kind = "model"
-usage = "Scan & OCR: reads the words it finds (cargo xtask models)"
-sha256 = "e484866d4cce403175bd8d00b128feb08ab42e208de30e42cd9889d8f1735a6e"
+usage = "Scan & OCR: reads the lines it finds (cargo xtask models)"
+sha256 = "04da812bb245cb92ea384e8d15899628d85b243b48e44755e9dc6d4296c874d1"
+
+[[fetched]]
+file = "ppocrv5-mobile-rec/charset.txt"
+ffai_cache = "ppocrv5-mobile-rec/charset.txt"
+title = "PP-OCRv5 recognition character list (18,383 characters and the space, in class order)"
+author = "PaddlePaddle Authors (PaddleOCR's PP-OCRv5 character dictionary); written in head order by Remade With Rust (FFai Carmenta, tools/carmenta_svtr_prepare.py)"
+source = "https://github.com/PaddlePaddle/PaddleOCR (the PP-OCRv5 character dictionary, Apache-2.0); pinned by ffai-carmenta 0.12.0 models/ppocrv5-mobile-rec.toml"
+licence = "Apache-2.0"
+licence_url = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+licence_sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+kind = "model"
+usage = "Scan & OCR: the characters the recognition model reads (cargo xtask models)"
+sha256 = "9a5b0e675766282fa1042f6ff7e153b11a3433cf29c053412d27438f11af1920"
 
 [[build_input]]
 name = "craft-fonts"

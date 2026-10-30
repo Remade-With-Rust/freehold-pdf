@@ -3450,7 +3450,8 @@ fn recognize_text_reads_the_euro_sign() {
     let id = s.open("scan.pdf", None, scan, None).unwrap();
     s.recognize_text(id, &[], ocr::OcrSettings::default()).unwrap();
     let text = page_texts(&s, id)[0].clone();
-    // The model was trained with € where the ocrs crate's alphabet has a second E.
+    // ocrs's alphabet once had a second E where its model was trained with €; the reader must
+    // keep the euro sign.
     assert!(text.contains("€250"), "{text}");
 }
 
@@ -3512,6 +3513,35 @@ fn recognize_text_makes_a_scanned_page_searchable() {
     // A second pass skips the page: it has text now.
     let again = s.recognize_text(id, &[], ocr::OcrSettings::default()).unwrap();
     assert!(again[0].skipped.is_some());
+}
+
+/// A scan stored sideways (the page image turned a quarter turn clockwise, so the text runs down
+/// the page) is read upright, and its words are placed along their reading direction.
+#[test]
+fn recognize_text_reads_a_scan_stored_sideways() {
+    if !ocr::available() {
+        eprintln!("skipped: OCR models not installed");
+        return;
+    }
+    let mut s = Session::new().with_clock(|| 1_700_000_000);
+    let text = s.create_from_text("t", "The quick brown fox jumps over the lazy dog.").unwrap();
+    let id = s.open("text.pdf", None, text, None).unwrap();
+    let png = export::Exporter::new(s.get(id).unwrap()).png(0, 200.0).unwrap();
+    let turned = image::load_from_memory(&png).unwrap().rotate90();
+    let mut sideways = std::io::Cursor::new(Vec::new());
+    turned.write_to(&mut sideways, image::ImageFormat::Png).unwrap();
+    let scan = s.create_from_images(&[("scan.png".into(), sideways.into_inner())]).unwrap();
+    let id = s.open("scan.pdf", None, scan, None).unwrap();
+    let found = s.recognize_text(id, &[], ocr::OcrSettings::default()).unwrap();
+    let text = page_texts(&s, id)[0].to_lowercase();
+    for w in ["quick", "brown", "lazy"] {
+        assert!(text.contains(w), "{text}");
+    }
+    // The baseline runs down the page (user space y up), and "quick" comes before "lazy".
+    let word = |w: &str| found[0].words.iter().find(|p| p.text.to_lowercase().contains(w)).unwrap().clone();
+    let (q, l) = (word("quick"), word("lazy"));
+    assert!(q.across[1] < 0.0 && q.across[1].abs() > 5.0 * q.across[0].abs(), "{q:?}");
+    assert!(q.origin[1] > l.origin[1], "{q:?} {l:?}");
 }
 
 /// #1028: a page with its own text and a picture of text. By default it is skipped, as before;

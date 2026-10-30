@@ -1,6 +1,6 @@
 [package]
 name = "pdfcraft-ocr"
-description = "Scan & OCR: recognise text in page images (ocrs) and write it as an invisible, searchable text layer"
+description = "Scan & OCR: recognise text in page images (FFai Carmenta) and write it as an invisible, searchable text layer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,6 +12,12 @@ workspace = true
 
 [dependencies]
 pdfcraft-fonts = { workspace = true }
-ocrs = { version = "0.13.1", default-features = false, features = ["rten"] }
-rten = { version = "0.26.0", default-features = false, features = ["rten_format"] }
 thiserror.workspace = true
+
+# Remade With Rust: FFai's OCR (PP-OCRv5 mobile detection + SVTR recognition on candle). The
+# browser has no model files to read, so the web build leaves it out and reports NoModels.
+# `default-features = false` drops `fetch` (hf-hub, reqwest, rustls): weights are read only from
+# the models folder, never downloaded.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ffai-carmenta = { version = "0.12.0", default-features = false }
+ffai-core = "0.8.0"

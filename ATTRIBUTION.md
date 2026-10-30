@@ -292,9 +292,9 @@ Every asset PdfCraft includes, bundles or uses to build its published material, 
 | `hayro-cmap` 0.1.0 | `assets/cmaps.brotli` | Adobe CMap resources (predefined CJK CMaps) (non-visual data, AGENTS.md §1.1) | Adobe | BSD-3-Clause | https://github.com/adobe-type-tools/cmap-resources (via hayro-cmap) | Character-code mapping tables required to read CJK PDFs. Non-visual data, allowed by AGENTS.md §1.1 |
 | `hayro-interpret` 0.7.0 | `src/font/generated/metrics.rs` | Standard-14 font metrics and encodings (as Rust tables) (non-visual data, AGENTS.md §1.1) | Adobe (Core 14 AFM metrics, PDF specification encodings); tables by The Hayro Authors | MIT OR Apache-2.0 | ISO 32000-2 Annex D; Adobe Core14 AFM files (via vendored hayro-interpret) | Glyph widths and encodings for non-embedded standard fonts. Non-visual data, allowed by AGENTS.md §1.1 |
 
-## Downloaded at build time (22)
+## Downloaded at build time (23)
 
-Fonts are fetched by `cargo xtask demo-pdf` into `target/demo-fonts/`, OCR models by `cargo xtask models` into `assets/models/`; each is verified by SHA-256 and never committed.
+Fonts are fetched by `cargo xtask demo-pdf` into `target/demo-fonts/`. OCR models are copied by `cargo xtask models` from the local FFai model cache into `assets/models/`, with their licence texts downloaded. Each is verified by SHA-256 and never committed.
 
 | File | Title | Author | Licence | Source | Used for |
 |---|---|---|---|---|---|
@@ -318,8 +318,9 @@ Fonts are fetched by `cargo xtask demo-pdf` into `target/demo-fonts/`, OCR model
 | `NotoColorEmoji-Regular.ttf` | Noto Color Emoji | Google Inc. | OFL-1.1 | https://github.com/google/fonts/tree/9710da1eacb3be272583c3224dcb70f9da6eadbb/ofl/notocoloremoji | Showcase PDF (cargo xtask demo-pdf) |
 | `Inter[opsz,wght].ttf` | Inter (variable) | The Inter Project Authors (Rasmus Andersson) | OFL-1.1 | https://github.com/google/fonts/tree/9710da1eacb3be272583c3224dcb70f9da6eadbb/ofl/inter | Showcase PDF (cargo xtask demo-pdf) |
 | `Inter-Italic[opsz,wght].ttf` | Inter Italic (variable) | The Inter Project Authors (Rasmus Andersson) | OFL-1.1 | https://github.com/google/fonts/tree/9710da1eacb3be272583c3224dcb70f9da6eadbb/ofl/inter | Showcase PDF (cargo xtask demo-pdf) |
-| `text-detection.rten` | Ocrs text detection model | Robert Knight (ocrs-models; trained on HierText, CC-BY-SA-4.0) | CC-BY-SA-4.0 | https://github.com/robertknight/ocrs-models (the models ocrs downloads; model card: https://huggingface.co/robertknight/ocrs, cc-by-sa-4.0) | Scan & OCR: finds words on page images (cargo xtask models) |
-| `text-recognition.rten` | Ocrs text recognition model | Robert Knight (ocrs-models; trained on HierText, CC-BY-SA-4.0) | CC-BY-SA-4.0 | https://github.com/robertknight/ocrs-models (the models ocrs downloads; model card: https://huggingface.co/robertknight/ocrs, cc-by-sa-4.0) | Scan & OCR: reads the words it finds (cargo xtask models) |
+| `ppocrv5-mobile-det/det-fused.safetensors` | PP-OCRv5 mobile text detection model (DBNet / PP-LCNetV3), fused for FFai Carmenta | PaddlePaddle Authors (PaddleOCR PP-OCRv5_mobile_det); converted to safetensors and BatchNorm-fused by Remade With Rust (FFai Carmenta, tools/carmenta_mobiledet_fuse.py) | Apache-2.0 | https://github.com/PaddlePaddle/PaddleOCR (PP-OCRv5_mobile_det, Apache-2.0); conversion pinned by ffai-carmenta 0.12.0 models/ppocrv5-mobile-det.toml (copied from the FFai model cache: `ppocrv5-mobile-det/det-fused.safetensors`) | Scan & OCR: finds the text lines on page images (cargo xtask models) |
+| `ppocrv5-mobile-rec/rec.safetensors` | PP-OCRv5 mobile text recognition model (SVTR, 18,385-class CTC), for FFai Carmenta | PaddlePaddle Authors (PaddleOCR PP-OCRv5_mobile_rec); converted to safetensors by Remade With Rust (FFai Carmenta, tools/carmenta_svtr_prepare.py) | Apache-2.0 | https://github.com/PaddlePaddle/PaddleOCR (PP-OCRv5_mobile_rec, Apache-2.0); conversion pinned by ffai-carmenta 0.12.0 models/ppocrv5-mobile-rec.toml (copied from the FFai model cache: `ppocrv5-mobile-rec/rec.safetensors`) | Scan & OCR: reads the lines it finds (cargo xtask models) |
+| `ppocrv5-mobile-rec/charset.txt` | PP-OCRv5 recognition character list (18,383 characters and the space, in class order) | PaddlePaddle Authors (PaddleOCR's PP-OCRv5 character dictionary); written in head order by Remade With Rust (FFai Carmenta, tools/carmenta_svtr_prepare.py) | Apache-2.0 | https://github.com/PaddlePaddle/PaddleOCR (the PP-OCRv5 character dictionary, Apache-2.0); pinned by ffai-carmenta 0.12.0 models/ppocrv5-mobile-rec.toml (copied from the FFai model cache: `ppocrv5-mobile-rec/charset.txt`) | Scan & OCR: the characters the recognition model reads (cargo xtask models) |
 
 ## Optional build inputs (1)
 

@@ -120,11 +120,17 @@ pub struct Bundled {
     pub adobe_data: bool,
 }
 
+/// A file `cargo xtask` puts in place at build time: downloaded from `url`, or copied from the
+/// local FFai model cache (`ffai_cache`, a `<model>/<file>` path under [`ffai_cache_root`]). Exactly
+/// one of the two. `file` is where it goes, relative to the destination folder.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fetched {
     pub file: String,
-    pub url: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub ffai_cache: Option<String>,
     pub title: String,
     pub author: String,
     pub source: String,
@@ -291,7 +297,14 @@ pub fn check(root: &Path, m: &Manifest, repo_files: &[String], lock: &BTreeSet<(
         if f.sha256.len() != 64 || f.licence_sha256.len() != 64 {
             problems.push(format!("{}: sha256 and licence_sha256 must be 64 hex digits", f.file));
         }
-        if !f.url.starts_with("https://") || !f.licence_url.starts_with("https://") {
+        match (&f.url, &f.ffai_cache) {
+            (Some(url), None) if url.starts_with("https://") => {}
+            (Some(_), None) => problems.push(format!("{}: URLs must be https", f.file)),
+            (None, Some(path)) if relative_path(path) && relative_path(&f.file) => {}
+            (None, Some(_)) => problems.push(format!("{}: ffai_cache and file must be relative paths inside their folders", f.file)),
+            _ => problems.push(format!("{}: give exactly one of url and ffai_cache", f.file)),
+        }
+        if !f.licence_url.starts_with("https://") {
             problems.push(format!("{}: URLs must be https", f.file));
         }
     }
@@ -307,19 +320,74 @@ pub fn check(root: &Path, m: &Manifest, repo_files: &[String], lock: &BTreeSet<(
     problems
 }
 
-/// Download (if needed) and verify every `[[fetched]]` entry of `kind` into `dir`, with its licence
-/// text. Returns the paths of the fetched files. Uses `curl`, present on macOS, Windows 10+ and Linux.
+/// A path of plain names below its folder: no root, drive, `..` or `.`.
+fn relative_path(p: &str) -> bool {
+    !p.is_empty() && Path::new(p).components().all(|c| matches!(c, std::path::Component::Normal(_)))
+}
+
+/// The FFai model cache, where `ffai models` and FFai's prepare tools leave the weights:
+/// `$FFAI_CACHE/models`, else `<OS cache folder>/ffai/models` (ffai-models' `cache_dir()`:
+/// `%LOCALAPPDATA%` on Windows, `~/Library/Caches` on macOS, `$XDG_CACHE_HOME` or `~/.cache`
+/// elsewhere).
+pub fn ffai_cache_root() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("FFAI_CACHE") {
+        return Some(PathBuf::from(d).join("models"));
+    }
+    let home = || std::env::var_os("HOME").map(PathBuf::from);
+    let base = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        home().map(|h| h.join("Library/Caches"))
+    } else {
+        std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).or_else(|| home().map(|h| h.join(".cache")))
+    };
+    base.map(|b| b.join("ffai").join("models"))
+}
+
+/// Put every `[[fetched]]` entry of `kind` into `dir` (downloaded, or copied from the FFai cache),
+/// verified, with its licence text. Returns the paths of the files. Downloads use `curl`, present
+/// on macOS, Windows 10+ and Linux.
 pub fn fetch_all(m: &Manifest, dir: &Path, kind: &str) -> Result<Vec<PathBuf>> {
     std::fs::create_dir_all(dir)?;
     let mut out = Vec::new();
     for f in m.fetched.iter().filter(|f| f.kind == kind) {
         let path = dir.join(&f.file);
-        fetch_verified(&f.url, &path, &f.sha256)?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        match (&f.url, &f.ffai_cache) {
+            (Some(url), None) => fetch_verified(url, &path, &f.sha256)?,
+            (None, Some(cached)) => copy_from_ffai_cache(cached, &path, &f.sha256)?,
+            _ => bail!("{}: give exactly one of url and ffai_cache in ATTRIBUTION.toml", f.file),
+        }
         let licence = dir.join(format!("{}.LICENCE.txt", f.file));
         fetch_verified(&f.licence_url, &licence, &f.licence_sha256)?;
         out.push(path);
     }
     Ok(out)
+}
+
+/// Copy `cached` (a `<model>/<file>` path in the FFai cache) to `path`, refusing anything whose
+/// SHA-256 is not `sha256`. Nothing is downloaded: the weights are FFai's own conversions, made by
+/// its prepare tools or installed by `ffai models`.
+fn copy_from_ffai_cache(cached: &str, path: &Path, sha256: &str) -> Result<()> {
+    if std::fs::read(path).is_ok_and(|b| sha256_hex(&b) == sha256) {
+        return Ok(());
+    }
+    let Some(root) = ffai_cache_root() else {
+        bail!("{cached}: no FFai model cache (set FFAI_CACHE, or LOCALAPPDATA/HOME)");
+    };
+    let source = root.join(cached);
+    let how = "install it with FFai (`ffai models`, or its carmenta prepare tools), or set FFAI_CACHE to the folder that holds models/";
+    let bytes = std::fs::read(&source).with_context(|| format!("{} is missing: {how}", source.display()))?;
+    if sha256_hex(&bytes) != sha256 {
+        bail!("{}: SHA-256 is not the pinned {sha256}; refusing to use it ({how})", source.display());
+    }
+    println!("assets: copying {}", source.display());
+    let tmp = path.with_extension("part");
+    std::fs::write(&tmp, &bytes)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
 }
 
 fn fetch_verified(url: &str, path: &Path, sha256: &str) -> Result<()> {
@@ -341,8 +409,9 @@ fn fetch_verified(url: &str, path: &Path, sha256: &str) -> Result<()> {
     Ok(())
 }
 
-/// `cargo xtask models [DIR]`: fetch the OCR models (`kind = "model"`) into `assets/models/` (git-ignored),
-/// where the app and tests look for them. Each comes with its licence (`<file>.LICENCE.txt`), and
+/// `cargo xtask models [DIR]`: put the OCR models (`kind = "model"`) into `assets/models/` (git-ignored),
+/// where the app and tests look for them: Carmenta's `<model>/<file>` layout, copied from the FFai
+/// model cache ([`ffai_cache_root`]). Each comes with its licence (`<file>.LICENCE.txt`), and
 /// `ATTRIBUTION.txt` credits them all, so the release packages can ship the directory as it is.
 pub fn models(args: &[String]) -> Result<()> {
     let root = root();
@@ -407,11 +476,15 @@ pub fn render_markdown(m: &Manifest) -> String {
         );
     }
     s.push_str(&format!(
-        "\n## Downloaded at build time ({})\n\nFonts are fetched by `cargo xtask demo-pdf` into `target/demo-fonts/`, OCR models by `cargo xtask models` into `assets/models/`; each is verified by SHA-256 and never committed.\n\n| File | Title | Author | Licence | Source | Used for |\n|---|---|---|---|---|---|\n",
+        "\n## Downloaded at build time ({})\n\nFonts are fetched by `cargo xtask demo-pdf` into `target/demo-fonts/`. OCR models are copied by `cargo xtask models` from the local FFai model cache into `assets/models/`, with their licence texts downloaded. Each is verified by SHA-256 and never committed.\n\n| File | Title | Author | Licence | Source | Used for |\n|---|---|---|---|---|---|\n",
         m.fetched.len()
     ));
     for f in &m.fetched {
-        let _ = writeln!(s, "| `{}` | {} | {} | {} | {} | {} |", f.file, esc(&f.title), esc(&f.author), f.licence, esc(&f.source), esc(&f.usage));
+        let source = match &f.ffai_cache {
+            Some(cached) => format!("{} (copied from the FFai model cache: `{cached}`)", f.source),
+            None => f.source.clone(),
+        };
+        let _ = writeln!(s, "| `{}` | {} | {} | {} | {} | {} |", f.file, esc(&f.title), esc(&f.author), f.licence, esc(&source), esc(&f.usage));
     }
     s.push_str(&format!(
         "\n## Optional build inputs ({})\n\nNot in this repository and never downloaded by it: compiled in only when the build sets the option (official releases do). Each input attributes its own files.\n\n| Input | Option | Title | Author | Licence | Source | Attribution | Used for |\n|---|---|---|---|---|---|---|---|\n",
@@ -502,6 +575,46 @@ mod tests {
 
     fn lock(entries: &[(&str, &str)]) -> BTreeSet<(String, String)> {
         entries.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    fn fetched(url: Option<&str>, ffai_cache: Option<&str>, file: &str) -> Fetched {
+        Fetched {
+            file: file.into(),
+            url: url.map(Into::into),
+            ffai_cache: ffai_cache.map(Into::into),
+            title: "t".into(),
+            author: "a".into(),
+            source: "https://example.org/".into(),
+            licence: "Apache-2.0".into(),
+            licence_url: "https://example.org/LICENSE".into(),
+            licence_sha256: "0".repeat(64),
+            kind: "model".into(),
+            usage: "u".into(),
+            sha256: "0".repeat(64),
+        }
+    }
+
+    /// A fetched file comes from exactly one place: an https URL, or a relative path in the FFai
+    /// cache that lands at a relative path in the destination.
+    #[test]
+    fn fetched_files_name_one_source() {
+        let check_one = |f: Fetched| check(&root(), &Manifest { fetched: vec![f], ..Default::default() }, &[], &lock(&[]));
+        assert!(check_one(fetched(Some("https://example.org/m.bin"), None, "m.bin")).is_empty());
+        assert!(check_one(fetched(None, Some("model/m.bin"), "model/m.bin")).is_empty());
+        assert_eq!(check_one(fetched(Some("http://example.org/m.bin"), None, "m.bin")).len(), 1);
+        assert_eq!(check_one(fetched(None, None, "m.bin")).len(), 1);
+        assert_eq!(check_one(fetched(Some("https://example.org/m.bin"), Some("model/m.bin"), "m.bin")).len(), 1);
+        assert_eq!(check_one(fetched(None, Some("../m.bin"), "m.bin")).len(), 1);
+        assert_eq!(check_one(fetched(None, Some("model/m.bin"), "/abs/m.bin")).len(), 1);
+    }
+
+    /// A file the cache does not have is an error that says how to get it.
+    #[test]
+    fn a_missing_cached_model_says_how_to_get_it() {
+        let out = std::env::temp_dir().join(format!("pdfcraft-xtask-ffai-{}.bin", std::process::id()));
+        let missing = copy_from_ffai_cache("no-such-model/x.bin", &out, &"0".repeat(64));
+        assert!(missing.unwrap_err().to_string().contains("ffai models"));
+        assert!(!out.exists());
     }
 
     #[test]

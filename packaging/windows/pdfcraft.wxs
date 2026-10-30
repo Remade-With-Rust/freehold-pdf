@@ -219,10 +219,10 @@
     </ComponentGroup>
 
     <!-- OCR models (#103), with their licences and ATTRIBUTION.txt, in models\ beside pdfcraft.exe
-         where the app looks for them: every file `cargo xtask models` fetched (package.ps1), one
-         component each, so new models ship without naming them here. -->
+         where the app looks for them: every file `cargo xtask models` put there (package.ps1), with
+         its <model>\<file> folders, one component each, so new models ship without naming them here. -->
     <ComponentGroup Id="PdfcraftModels" Directory="ModelsFolder">
-      <Files Include="$(var.ModelsDir)\*" />
+      <Files Include="$(var.ModelsDir)\**" />
     </ComponentGroup>
   </Fragment>
 </Wix>
