@@ -2167,7 +2167,7 @@ dependencies = [
 [[package]]
 name = "ffai-carmenta"
 version = "0.12.0"
-source = "git+https://github.com/Remade-With-Rust/FFAI?rev=9329febf4ae1f2e275c4994e5e568fb95f07e091#9329febf4ae1f2e275c4994e5e568fb95f07e091"
+source = "git+https://github.com/Remade-With-Rust/FFAI?rev=0c7236418501ac27deaa14dd7758c6bacee04999#0c7236418501ac27deaa14dd7758c6bacee04999"
 dependencies = [
  "candle-core",
  "candle-nn",
@@ -2182,7 +2182,7 @@ dependencies = [
 [[package]]
 name = "ffai-core"
 version = "0.8.0"
-source = "git+https://github.com/Remade-With-Rust/FFAI?rev=9329febf4ae1f2e275c4994e5e568fb95f07e091#9329febf4ae1f2e275c4994e5e568fb95f07e091"
+source = "git+https://github.com/Remade-With-Rust/FFAI?rev=0c7236418501ac27deaa14dd7758c6bacee04999#0c7236418501ac27deaa14dd7758c6bacee04999"
 dependencies = [
  "candle-core",
  "rayon",
@@ -2193,7 +2193,7 @@ dependencies = [
 [[package]]
 name = "ffai-models"
 version = "0.6.6"
-source = "git+https://github.com/Remade-With-Rust/FFAI?rev=9329febf4ae1f2e275c4994e5e568fb95f07e091#9329febf4ae1f2e275c4994e5e568fb95f07e091"
+source = "git+https://github.com/Remade-With-Rust/FFAI?rev=0c7236418501ac27deaa14dd7758c6bacee04999#0c7236418501ac27deaa14dd7758c6bacee04999"
 dependencies = [
  "ffai-core",
  "serde",

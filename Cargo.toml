@@ -123,8 +123,8 @@ winit = { path = "vendor/winit" }
 egui-wgpu = { path = "vendor/egui-wgpu" }
 vello_common = { path = "vendor/vello_common" }
 # FFai Carmenta's PdfCraft-findings branch, UNRELEASED: Remade-With-Rust/FFAI PR #55
-# (feat/carmenta-pdfcraft-findings), pinned to 9329feb. Replace with the crates.io release when
+# (feat/carmenta-pdfcraft-findings), pinned to 0c72364. Replace with the crates.io release when
 # it ships.
-ffai-carmenta = { git = "https://github.com/Remade-With-Rust/FFAI", rev = "9329febf4ae1f2e275c4994e5e568fb95f07e091" }
-ffai-core = { git = "https://github.com/Remade-With-Rust/FFAI", rev = "9329febf4ae1f2e275c4994e5e568fb95f07e091" }
-ffai-models = { git = "https://github.com/Remade-With-Rust/FFAI", rev = "9329febf4ae1f2e275c4994e5e568fb95f07e091" }
+ffai-carmenta = { git = "https://github.com/Remade-With-Rust/FFAI", rev = "0c7236418501ac27deaa14dd7758c6bacee04999" }
+ffai-core = { git = "https://github.com/Remade-With-Rust/FFAI", rev = "0c7236418501ac27deaa14dd7758c6bacee04999" }
+ffai-models = { git = "https://github.com/Remade-With-Rust/FFAI", rev = "0c7236418501ac27deaa14dd7758c6bacee04999" }

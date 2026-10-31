@@ -130,15 +130,16 @@ impl Word {
         Word { text: text.into(), rect, frame: [[l, b], [r, b], [l, t]] }
     }
 
-    /// A word Carmenta boxed in `b`. On a page it straightened (`tilt`, degrees clockwise) the box
-    /// is the bounds of the word's turned rectangle, and the frame is that rectangle's.
+    /// A word Carmenta boxed in `b`. On a page it straightened (`tilt`: degrees clockwise, and the
+    /// quarter turns it read the page upright by) the box is the bounds of the word's turned
+    /// rectangle, and the frame is that rectangle's.
     #[cfg(not(target_arch = "wasm32"))]
-    fn in_box(text: impl Into<String>, b: ffai_core::types::BoundingBox, tilt: Option<f32>) -> Word {
+    fn in_box(text: impl Into<String>, b: ffai_core::types::BoundingBox, tilt: Option<(f32, u8)>) -> Word {
         let rect = [b.x, b.y, b.x + b.width, b.y + b.height];
         match tilt {
-            Some(degrees) => {
+            Some((degrees, turns)) => {
                 // Top-left, top-right, bottom-right, bottom-left of the turned rectangle.
-                let [tl, _, br, bl] = ffai_carmenta::deskew::rotated_corners(b, degrees).map(|(x, y)| [x, y]);
+                let [tl, _, br, bl] = ffai_carmenta::deskew::rotated_corners(b, degrees, turns).map(|(x, y)| [x, y]);
                 Word { text: text.into(), rect, frame: [bl, br, tl] }
             }
             None => Word::upright(text, rect),
@@ -359,8 +360,9 @@ impl Ocr {
         let (uw, uh) = (image.width as f32, image.height as f32);
         let out = self.engine.recognize(image, &self.options).map_err(|e| err(&e))?;
         // Set when Carmenta straightened the page: every box is the bounds of a rectangle turned by
-        // this angle, which `Word::in_box` recovers as the word's frame.
-        let tilt = out.skew_degrees;
+        // this angle, which `Word::in_box` recovers as the word's frame. `turns` stays 0 while
+        // PdfCraft turns pages itself (`auto_orient` off).
+        let tilt = out.skew_degrees.map(|d| (d, out.turns));
         let mut stats = SplitStats::default();
         let mut lines = Vec::new();
         let (mut weight, mut sum) = (0f32, 0f32);
@@ -608,7 +610,7 @@ mod tests {
         let (s, c) = 2f32.to_radians().sin_cos();
         let (w, h) = (100.0 * c + 10.0 * s, 100.0 * s + 10.0 * c);
         let b = ffai_core::types::BoundingBox { x: 50.0 - w / 2.0, y: 5.0 - h / 2.0, width: w, height: h };
-        let word = Word::in_box("slope", b, Some(2.0));
+        let word = Word::in_box("slope", b, Some((2.0, 0)));
         let [o, a, u] = word.frame;
         assert!(((a[1] - o[1]) / (a[0] - o[0]) - 2f32.to_radians().tan()).abs() < 1e-4, "{:?}", word.frame);
         assert!(((a[0] - o[0]).hypot(a[1] - o[1]) - 100.0).abs() < 0.01 && ((u[0] - o[0]).hypot(u[1] - o[1]) - 10.0).abs() < 0.01);
