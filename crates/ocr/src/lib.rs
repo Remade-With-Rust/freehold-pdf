@@ -211,7 +211,12 @@ pub struct Tuning {
 
 /// Whether the engine runs in its own rayon pool sized to the CPUs the process may use
 /// (`ffai_core::threads::affinity_pool`) when [`Tuning::thread_pool`] does not say.
-pub const AFFINITY_POOL: bool = false;
+///
+/// It differs from rayon's global pool only when the process may use fewer CPUs than the machine
+/// has (rayon counts every CPU on Windows). Pinned to 8 of 24 CPUs, it read a 20-page batch in
+/// 0.953x the time (10/10 rounds) with peak memory 3.76 -> 2.23 GB; on all CPUs the two are the
+/// same pool.
+pub const AFFINITY_POOL: bool = true;
 
 /// A loaded recogniser. Loading takes a moment; keep one and reuse it.
 pub struct Ocr {
