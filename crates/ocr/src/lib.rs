@@ -4,7 +4,7 @@
 //! document engine `mobiledet-svtr`: PP-OCRv5 mobile text detection and SVTR recognition
 //! (Apache-2.0 weights, installed by `cargo xtask models` from the FFai model cache; see
 //! ATTRIBUTION.toml), pure Rust on candle. The caller renders a page to pixels;
-//! [`Ocr::recognize`] turns a sideways or upside-down scan upright and has Carmenta straighten a
+//! [`Ocr::recognize`] has Carmenta turn a sideways or upside-down scan upright, straighten a
 //! skewed one, find the lines and box each word, and [`text_layer`] turns words placed in user
 //! space into page content: invisible text (rendering mode 3) over each word, so
 //! the page becomes a searchable image (Acrobat's "Searchable Image (Exact)": the image is left
@@ -130,9 +130,9 @@ impl Word {
         Word { text: text.into(), rect, frame: [[l, b], [r, b], [l, t]] }
     }
 
-    /// A word Carmenta boxed in `b`. On a page it straightened (`tilt`: degrees clockwise, and the
-    /// quarter turns it read the page upright by) the box is the bounds of the word's turned
-    /// rectangle, and the frame is that rectangle's.
+    /// A word Carmenta boxed in `b`. On a page it straightened or turned upright (`tilt`: degrees
+    /// clockwise, and the quarter turns it read the page upright by) the box is the bounds of the
+    /// word's turned rectangle, and the frame is that rectangle's, as the word reads.
     #[cfg(not(target_arch = "wasm32"))]
     fn in_box(text: impl Into<String>, b: ffai_core::types::BoundingBox, tilt: Option<(f32, u8)>) -> Word {
         let rect = [b.x, b.y, b.x + b.width, b.y + b.height];
@@ -144,20 +144,6 @@ impl Word {
             }
             None => Word::upright(text, rect),
         }
-    }
-
-    /// The word with its frame mapped through `f` (from the image it was read in to another), and
-    /// its box the bounds of the mapped box's corners.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    fn mapped(self, f: impl Fn([f32; 2]) -> [f32; 2]) -> Word {
-        let [o, a, u] = self.frame.map(&f);
-        // The fourth corner: the end of the baseline, raised like the start.
-        let corners = [o, a, u, [a[0] + u[0] - o[0], a[1] + u[1] - o[1]]];
-        let (mut l, mut t, mut r, mut b) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-        for [x, y] in corners {
-            (l, t, r, b) = (l.min(x), t.min(y), r.max(x), b.max(y));
-        }
-        Word { text: self.text, rect: [l, t, r, b], frame: [o, a, u] }
     }
 }
 
@@ -183,13 +169,6 @@ pub struct SplitStats {
     /// Lines whose words, joined by single spaces, are not the line's text.
     pub text_mismatch: usize,
 }
-
-/// A page read with less recognition confidence than this (the mean over its lines, weighted by
-/// length; 0 when nothing was read) is checked for being sideways or upside down. Measured on the
-/// corpus in bench/results/pdfcraft-ocr-2026-10-30: upright pages read 0.97-1.00 (0.81 for a page
-/// of capitals the charset lacks), pages turned 90/180/270° 0.00-0.47, a blank page 0.
-#[cfg(not(target_arch = "wasm32"))]
-const ORIENT_BELOW: f32 = 0.7;
 
 /// Engine choices for measurements; the defaults are what PdfCraft ships.
 #[doc(hidden)]
@@ -258,9 +237,10 @@ impl Ocr {
         engine.preload().map_err(|e| load_err(&models.dir, &e))?;
         // Carmenta straightens a page 0.3° or more off square itself (`deskew`): its axis-aligned
         // line boxes would otherwise take in the neighbouring lines of a skewed page (2° read 93 %
-        // CER without it). Orientation is PdfCraft's gate below, not `auto_orient`: the output does
-        // not say which way a turned page was read, and a word's frame needs it.
-        let options = ffai_core::engine::OcrOptions { charset, deskew: !tuning.no_deskew, ..Default::default() };
+        // CER without it). It also finds which way up the page is (`auto_orient`): a page read with
+        // little confidence is checked and read again turned, and the better read is kept, with
+        // the turn in `OcrOutput::turns` for the words' frames.
+        let options = ffai_core::engine::OcrOptions { charset, deskew: !tuning.no_deskew, auto_orient: !tuning.no_auto_orient, ..Default::default() };
         let pool = if tuning.thread_pool.unwrap_or(AFFINITY_POOL) {
             Some(ffai_core::threads::affinity_pool().map_err(|e| load_err(&models.dir, &e))?)
         } else {
@@ -321,48 +301,18 @@ impl Ocr {
         Ok(lines)
     }
 
-    /// Read `image` whichever way up it was stored.
+    /// Read `image` whichever way up it was stored, with the words' boxes and frames on `image`.
     #[cfg(not(target_arch = "wasm32"))]
     fn read_upright(&self, image: &ffai_core::types::ImageBuffer) -> Result<(Vec<Line>, SplitStats), OcrError> {
-        let err = |e: &dyn std::fmt::Display| OcrError::Recognize(e.to_string());
-        let (mut lines, mut stats, confidence) = self.read(image, 0)?;
-        // Which way up. A scan stored sideways reads as nothing and one upside down as
-        // low-confidence noise, so only a page read with little confidence (or none) is checked
-        // with Carmenta's `detect_orientation` (a detection pass on a small copy, then the largest
-        // boxes read both ways) and, when turned, read again upright; the better-read version
-        // is kept. An upright page reads exactly once. (Carmenta's `auto_orient` makes the same
-        // decision and reads the same text and boxes, but does not report the turn, which the
-        // words' frames need.)
-        if !self.tuning.no_auto_orient && confidence < ORIENT_BELOW {
-            let turns = self.engine.detect_orientation(image).map_err(|e| err(&e))?.turns % 4;
-            if turns != 0 {
-                let (turned, turned_stats, turned_confidence) = self.read(&ffai_carmenta::orient::rotate(image, turns), turns)?;
-                if turned_confidence > confidence {
-                    (lines, stats) = (turned, turned_stats);
-                }
-            }
-        }
-        if self.tuning.diagnostics {
-            eprintln!("page confidence {confidence:.4}");
-        }
-        Ok((lines, stats))
-    }
-
-    /// Read `image`, which is the caller's image turned `turns` quarter turns clockwise, and map
-    /// its words back onto the caller's image. Also returns the word counts and the page's
-    /// recognition confidence (the mean of the lines', weighted by their length; 0 when nothing
-    /// was read).
-    #[cfg(not(target_arch = "wasm32"))]
-    fn read(&self, image: &ffai_core::types::ImageBuffer, turns: u8) -> Result<(Vec<Line>, SplitStats, f32), OcrError> {
         use ffai_core::engine::OcrEngine;
         use ffai_core::types::BoundingBox;
         let err = |e: &dyn std::fmt::Display| OcrError::Recognize(e.to_string());
-        let (uw, uh) = (image.width as f32, image.height as f32);
         let out = self.engine.recognize(image, &self.options).map_err(|e| err(&e))?;
-        // Set when Carmenta straightened the page: every box is the bounds of a rectangle turned by
-        // this angle, which `Word::in_box` recovers as the word's frame. `turns` stays 0 while
-        // PdfCraft turns pages itself (`auto_orient` off).
-        let tilt = out.skew_degrees.map(|d| (d, out.turns));
+        // Set when Carmenta straightened the page or read it turned: every box is the bounds, on
+        // `image`, of a rectangle turned by this angle and these quarter turns, which
+        // `Word::in_box` recovers as the word's frame.
+        let turns = out.turns % 4;
+        let tilt = (out.skew_degrees.is_some() || turns != 0).then(|| (out.skew_degrees.unwrap_or(0.0), turns));
         let mut stats = SplitStats::default();
         let mut lines = Vec::new();
         let (mut weight, mut sum) = (0f32, 0f32);
@@ -394,26 +344,14 @@ impl Ocr {
             if words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ") != single_spaced(&line.text) {
                 stats.text_mismatch += 1;
             }
-            if turns != 0 {
-                words = words.into_iter().map(|w| w.mapped(|p| unturn(p, turns, uw, uh))).collect();
-            }
             lines.push(Line { words });
         }
-        let confidence = if weight > 0.0 { sum / weight } else { 0.0 };
-        Ok((lines, stats, confidence))
-    }
-}
-
-/// A point of an image turned `turns` quarter turns clockwise (`w` × `h` pixels after the turn), in
-/// the image before the turn.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-fn unturn([x, y]: [f32; 2], turns: u8, w: f32, h: f32) -> [f32; 2] {
-    match turns % 4 {
-        // One clockwise turn took (x, y) of the original (height w here) to (w - y, x).
-        1 => [y, w - x],
-        2 => [w - x, h - y],
-        3 => [h - y, x],
-        _ => [x, y],
+        if self.tuning.diagnostics {
+            // The mean of the lines' confidences, weighted by their length; 0 when nothing was read.
+            let confidence = if weight > 0.0 { sum / weight } else { 0.0 };
+            eprintln!("page confidence {confidence:.4}, turns {turns}");
+        }
+        Ok((lines, stats))
     }
 }
 
@@ -579,25 +517,33 @@ mod tests {
     /// A scan stored sideways: the word reads up the image (one clockwise turn makes it upright),
     /// so its baseline runs along the box's right edge, bottom to top.
     #[test]
+    #[cfg(not(target_arch = "wasm32"))]
     fn words_read_sideways_are_placed_along_their_reading_direction() {
-        // Upright copy 100 × 60 (the image is 60 × 100); the word at x 10..60, y 20..30 there.
-        let word = Word::upright("Up", [10.0, 20.0, 60.0, 30.0]).mapped(|p| unturn(p, 1, 100.0, 60.0));
+        // The image is 60 × 100; Carmenta read it one turn upright and boxed a 50 × 10 word
+        // (x 10..60, y 20..30 of the upright copy) at x 20..30, y 40..90 of the image.
+        let b = ffai_core::types::BoundingBox { x: 20.0, y: 40.0, width: 10.0, height: 50.0 };
+        let word = Word::in_box("Up", b, Some((0.0, 1)));
         assert_eq!(word.rect, [20.0, 40.0, 30.0, 90.0]);
-        assert_eq!(word.frame, [[30.0, 90.0], [30.0, 40.0], [20.0, 90.0]]);
+        let near = |p: [f32; 2], q: [f32; 2]| (p[0] - q[0]).abs() < 1e-3 && (p[1] - q[1]).abs() < 1e-3;
+        let want = [[30.0, 90.0], [30.0, 40.0], [20.0, 90.0]];
+        assert!(word.frame.iter().zip(want).all(|(&p, q)| near(p, q)), "{:?}", word.frame);
         let w = PlacedWord::place(&word, |x, y| [x as f64, 1000.0 - y as f64]);
-        assert_eq!((w.origin, w.across, w.up), ([30.0, 910.0], [0.0, 50.0], [-10.0, 0.0]));
+        let close = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).abs() < 1e-3 && (p[1] - q[1]).abs() < 1e-3;
+        assert!(close(w.origin, [30.0, 910.0]) && close(w.across, [0.0, 50.0]) && close(w.up, [-10.0, 0.0]), "{w:?}");
     }
 
-    /// A point found in the upright copy is the same pixel of the image as given.
+    /// Upside down and turned the other way, the frame still starts where the word starts reading.
     #[test]
-    fn unturned_points_are_the_same_pixels() {
-        // Image 40 × 30; upright copies are 30 × 40 (odd turns) or 40 × 30. The pixel centre
-        // (5.5, 7.5) is at (30 - 7.5, 5.5) after one turn, (40 - 5.5, 30 - 7.5) after two and
-        // (7.5, 40 - 5.5) after three.
-        assert_eq!(unturn([22.5, 5.5], 1, 30.0, 40.0), [5.5, 7.5]);
-        assert_eq!(unturn([34.5, 22.5], 2, 40.0, 30.0), [5.5, 7.5]);
-        assert_eq!(unturn([7.5, 34.5], 3, 30.0, 40.0), [5.5, 7.5]);
-        assert_eq!(unturn([5.5, 7.5], 0, 40.0, 30.0), [5.5, 7.5]);
+    #[cfg(not(target_arch = "wasm32"))]
+    fn words_on_turned_pages_start_where_they_read() {
+        let b = ffai_core::types::BoundingBox { x: 20.0, y: 40.0, width: 50.0, height: 10.0 };
+        // Two turns: the word reads right to left along the top edge.
+        let [o, a, _] = Word::in_box("Down", b, Some((0.0, 2))).frame;
+        assert!((o[0] - 70.0).abs() < 1e-3 && (o[1] - 40.0).abs() < 1e-3 && (a[0] - 20.0).abs() < 1e-3, "{o:?} {a:?}");
+        let b = ffai_core::types::BoundingBox { x: 20.0, y: 40.0, width: 10.0, height: 50.0 };
+        // Three turns: the word reads down the image along its left edge.
+        let [o, a, _] = Word::in_box("Side", b, Some((0.0, 3))).frame;
+        assert!((o[0] - 20.0).abs() < 1e-3 && (o[1] - 40.0).abs() < 1e-3 && (a[1] - 90.0).abs() < 1e-3, "{o:?} {a:?}");
     }
 
     /// A word Carmenta read on a page it straightened lies along the page's slope: its frame is the
