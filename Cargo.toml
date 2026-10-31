@@ -122,3 +122,9 @@ lopdf = { path = "vendor/lopdf" }
 winit = { path = "vendor/winit" }
 egui-wgpu = { path = "vendor/egui-wgpu" }
 vello_common = { path = "vendor/vello_common" }
+# FFai Carmenta's PdfCraft-findings branch (feat/carmenta-pdfcraft-findings, a09ef57), UNRELEASED:
+# a read-only snapshot clone, for review before it is published. Replace with the crates.io
+# release when it ships.
+ffai-carmenta = { path = "E:/artcraft-build/ffai-snap/crates/ffai-carmenta" }
+ffai-core = { path = "E:/artcraft-build/ffai-snap/crates/ffai-core" }
+ffai-models = { path = "E:/artcraft-build/ffai-snap/crates/ffai-models" }

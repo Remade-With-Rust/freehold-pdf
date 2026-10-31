@@ -21,3 +21,4 @@ thiserror.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ffai-carmenta = { version = "0.12.0", default-features = false }
 ffai-core = "0.8.0"
+rayon = "1"

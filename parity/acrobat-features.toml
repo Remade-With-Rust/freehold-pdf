@@ -6469,7 +6469,7 @@ status = "shipped"
 commands = ["ocr.recognize"]
 tools = ["ocr_recognize", "ocr_status"]
 evidence = ["crates/engine/src/tests.rs::recognize_text_makes_a_scanned_page_searchable", "crates/automation/tests/automation.rs::ocr_tools_make_a_scan_searchable", "crates/ui-egui/tests/ocr.rs::recognize_text_dialog_adds_searchable_text"]
-notes = "FFai Carmenta engine (mobiledet-svtr: PP-OCRv5 mobile detection + SVTR recognition, Apache-2.0 models copied from the FFai model cache by `cargo xtask models`); sideways and upside-down scans are turned upright and skewed ones straightened first; word boxes from the page's ink (whole-line boxes where words touch); the desktop release packages ship them (#103; packaging/env.sh stage_models), the web build does not yet; runs on a worker thread with progress; one undoable step; pages with text are skipped unless asked (ocr.skip-renderable-text)."
+notes = "FFai Carmenta engine (mobiledet-svtr: PP-OCRv5 mobile detection + SVTR recognition, Apache-2.0 models copied from the FFai model cache by `cargo xtask models`); sideways and upside-down scans are turned upright and skewed ones straightened first; word boxes from the recogniser's frames and the page's ink; ruled tables read row by row; the desktop release packages ship them (#103; packaging/env.sh stage_models), the web build does not yet; runs on a worker thread with progress; one undoable step; pages with text are skipped unless asked (ocr.skip-renderable-text)."
 
 [[feature]]
 id = "ocr.recognize-range"
