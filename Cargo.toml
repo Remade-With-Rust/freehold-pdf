@@ -122,9 +122,9 @@ lopdf = { path = "vendor/lopdf" }
 winit = { path = "vendor/winit" }
 egui-wgpu = { path = "vendor/egui-wgpu" }
 vello_common = { path = "vendor/vello_common" }
-# FFai Carmenta's PdfCraft-findings branch (feat/carmenta-pdfcraft-findings, a09ef57), UNRELEASED:
-# a read-only snapshot clone, for review before it is published. Replace with the crates.io
-# release when it ships.
-ffai-carmenta = { path = "E:/artcraft-build/ffai-snap/crates/ffai-carmenta" }
-ffai-core = { path = "E:/artcraft-build/ffai-snap/crates/ffai-core" }
-ffai-models = { path = "E:/artcraft-build/ffai-snap/crates/ffai-models" }
+# FFai Carmenta's PdfCraft-findings branch, UNRELEASED: Remade-With-Rust/FFAI PR #55
+# (feat/carmenta-pdfcraft-findings), pinned to 9329feb. Replace with the crates.io release when
+# it ships.
+ffai-carmenta = { git = "https://github.com/Remade-With-Rust/FFAI", rev = "9329febf4ae1f2e275c4994e5e568fb95f07e091" }
+ffai-core = { git = "https://github.com/Remade-With-Rust/FFAI", rev = "9329febf4ae1f2e275c4994e5e568fb95f07e091" }
+ffai-models = { git = "https://github.com/Remade-With-Rust/FFAI", rev = "9329febf4ae1f2e275c4994e5e568fb95f07e091" }
