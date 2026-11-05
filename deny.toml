@@ -35,7 +35,14 @@ unknown-git = "deny"
 # Shared UI components and spooler; Cargo.toml pins the immutable revision. craft-print pins
 # storytold's winprint fork (Windows printing, #1107) to an immutable revision of its own.
 # rusty_json_turbo (Remade With Rust): the serde_json fork patched in for the whole graph.
-allow-git = ["https://github.com/storytold/craft-libs", "https://github.com/storytold/winprint.rs", "https://github.com/Remade-With-Rust/rusty_json_turbo"]
+allow-git = [
+    "https://github.com/storytold/craft-libs",
+    "https://github.com/storytold/winprint.rs",
+    # The reviewed egui 0.37 and winit 0.30.13 fork revisions (immutable pins in Cargo.toml).
+    "https://github.com/storytold/egui",
+    "https://github.com/storytold/winit",
+    "https://github.com/Remade-With-Rust/rusty_json_turbo",
+]
 
 [advisories]
 yanked = "warn"
