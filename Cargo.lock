@@ -2166,8 +2166,9 @@ dependencies = [
 
 [[package]]
 name = "ffai-carmenta"
-version = "0.12.0"
-source = "git+https://github.com/Remade-With-Rust/FFAI?rev=0c7236418501ac27deaa14dd7758c6bacee04999#0c7236418501ac27deaa14dd7758c6bacee04999"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a983ee31ffa2fad86127555a6cbb8416fef3626412322d9616fa61a482624c46"
 dependencies = [
  "candle-core",
  "candle-nn",
@@ -2181,8 +2182,9 @@ dependencies = [
 
 [[package]]
 name = "ffai-core"
-version = "0.8.0"
-source = "git+https://github.com/Remade-With-Rust/FFAI?rev=0c7236418501ac27deaa14dd7758c6bacee04999#0c7236418501ac27deaa14dd7758c6bacee04999"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ad4cb3e55eb7db59839438db1e7ead7def98b8f46ec32fff28f50e521e07616"
 dependencies = [
  "candle-core",
  "rayon",
@@ -2192,8 +2194,9 @@ dependencies = [
 
 [[package]]
 name = "ffai-models"
-version = "0.6.6"
-source = "git+https://github.com/Remade-With-Rust/FFAI?rev=0c7236418501ac27deaa14dd7758c6bacee04999#0c7236418501ac27deaa14dd7758c6bacee04999"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f6cb1dda86ddf1a2a81bf604c8602ffbde15fa71bb9726d3045ab0b489297ea8"
 dependencies = [
  "ffai-core",
  "serde",

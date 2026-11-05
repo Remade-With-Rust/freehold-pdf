@@ -19,6 +19,6 @@ thiserror.workspace = true
 # `default-features = false` drops `fetch` (hf-hub, reqwest, rustls): weights are read only from
 # the models folder, never downloaded.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-ffai-carmenta = { version = "0.12.0", default-features = false }
-ffai-core = "0.8.0"
+ffai-carmenta = { version = "0.13.0", default-features = false }
+ffai-core = "0.9.0"
 rayon = "1"
