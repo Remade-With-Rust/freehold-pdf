@@ -415,6 +415,15 @@ impl PdfCraftApp {
         match self.print_draft.printer.clone() {
             #[cfg(target_arch = "wasm32")]
             Some(printer) if printer == crate::web_print::BROWSER_PRINTER => {
+                if let Some(print) = &self.host_print {
+                    return match print(&name, &bytes) {
+                        Ok(()) => true,
+                        Err(e) => {
+                            self.notify_tr(&e);
+                            false
+                        }
+                    };
+                }
                 let sizes: Vec<(f64, f64)> = doc.info.pages.iter().map(|p| (f64::from(p.width), f64::from(p.height))).collect();
                 match print::layout(&sizes, &settings) {
                     Ok(sheets) => self.print_in_browser(name, bytes, sheets.iter().map(|s| s.size).collect()),

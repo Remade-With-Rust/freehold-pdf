@@ -170,6 +170,7 @@ impl PdfCraftApp {
             host_save: None,
             host_dirty: None,
             host_frame: None,
+            host_print: None,
             host_open_url: None,
             hide_title_bar: false,
             close_request: None,

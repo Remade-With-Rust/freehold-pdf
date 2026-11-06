@@ -109,7 +109,7 @@ use dialogs::protect;
 use dialogs::standards_ui;
 use dialogs::word_count_ui;
 pub use home::folders_ui;
-pub use hooks::{FailedInbox, HostDirtyFn, HostFrameFn, HostSaveFn, Inbox, OsEvent, OsEventsFn};
+pub use hooks::{FailedInbox, HostDirtyFn, HostFrameFn, HostPrintFn, HostSaveFn, Inbox, OsEvent, OsEventsFn};
 use menus::tab_context;
 use panels::all_tools_ui;
 use panels::comments_panel;
@@ -447,6 +447,8 @@ pub struct PdfCraftApp {
     pub host_dirty: Option<HostDirtyFn>,
     /// Run each frame for the embedding page: recovery copies, saves it asks for (web).
     pub host_frame: Option<HostFrameFn>,
+    /// The print dialog's Print goes to the embedding page, as it does in the other tools (web).
+    pub host_print: Option<HostPrintFn>,
     /// Links go to the embedding page, because a sandboxed frame can't open a window (web).
     pub host_open_url: Option<Box<dyn Fn(&str)>>,
     /// `?chrome=notitlebar`: the embedding page shows the document's name itself (web).

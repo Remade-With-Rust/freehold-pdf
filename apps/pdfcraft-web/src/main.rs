@@ -78,6 +78,7 @@ fn main() {
                         app.host_dirty = Some(bridge.dirty_fn());
                         app.host_frame = Some(bridge.frame_fn());
                         app.host_open_url = Some(bridge.open_url_fn());
+                        app.host_print = Some(bridge.print_fn());
                         // `?chrome=notitlebar` (or `none`): the host page shows the name itself.
                         app.hide_title_bar = matches!(query_param("chrome").as_deref(), Some("none" | "notitlebar"));
                         bridge.post_ready();
@@ -148,6 +149,8 @@ async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
 ///   unsaved changes, while it stays dirty (`snapshot_pace`). It doesn't mark anything saved.
 /// - `pdfcraft:request-save` (from the parent): save as File › Save does; the file arrives as
 ///   `pdfcraft:save`.
+/// - `pdfcraft:print` (to the parent): `{ name, bytes }`, the print-ready PDF, in place of the
+///   browser's print dialog. The same message as the other tools' bridges.
 /// - `pdfcraft:open-url` (to the parent): `{ url }`, a link the user followed. A sandboxed frame
 ///   can't open a window itself.
 ///
@@ -251,6 +254,16 @@ mod host {
                 let m =
                     message(&[("type", "pdfcraft:save".into()), ("name", name.into()), ("saveAs", save_as.into()), ("bytes", buffer.clone().into())])
                         .ok_or_else(|| "couldn't build the message".to_string())?;
+                bridge.post(&m, Some(&buffer))
+            })
+        }
+
+        pub fn print_fn(&self) -> pdfcraft_ui_egui::HostPrintFn {
+            let bridge = self.clone();
+            Box::new(move |name: &str, bytes: &[u8]| {
+                let buffer = js_sys::Uint8Array::from(bytes).buffer();
+                let m = message(&[("type", "pdfcraft:print".into()), ("name", name.into()), ("bytes", buffer.clone().into())])
+                    .ok_or_else(|| "couldn't build the message".to_string())?;
                 bridge.post(&m, Some(&buffer))
             })
         }
