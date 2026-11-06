@@ -341,7 +341,9 @@ fn label_for(words: &[Word], rect: [f64; 4], right_of: bool) -> String {
     let h = (rect[3] - rect[1]).max(8.0);
     let same_line = |w: &Word| (mid(w.rect) - mid(rect)).abs() < h.max(10.0) * 0.7;
     let mut left: Vec<&Word> = if right_of {
-        words.iter().filter(|w| same_line(w) && w.rect[0] >= rect[2] - 1.0 && w.rect[0] - rect[2] < 200.0).collect()
+        // By the word's centre, not its start: text recognition can box a check box in with the
+        // label beside it, so the word's box begins left of the check box's right edge.
+        words.iter().filter(|w| same_line(w) && (w.rect[0] + w.rect[2]) / 2.0 >= rect[2] - 1.0 && w.rect[0] - rect[2] < 200.0).collect()
     } else {
         words.iter().filter(|w| same_line(w) && w.rect[2] <= rect[0] + 1.0 && rect[0] - w.rect[2] < 250.0).collect()
     };

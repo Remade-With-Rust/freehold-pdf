@@ -25,3 +25,6 @@ pub type HostSaveFn = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
 
 /// Told every frame whether any tab has unsaved work, so a host page can warn before leaving.
 pub type HostDirtyFn = Box<dyn FnMut(bool)>;
+
+/// Called each frame on the app, for a page embedding it.
+pub type HostFrameFn = Box<dyn FnMut(&mut crate::PdfCraftApp, &egui::Context)>;

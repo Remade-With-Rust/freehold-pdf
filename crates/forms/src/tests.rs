@@ -5651,3 +5651,19 @@ fn locked_button_export_edits_leave_the_document_unchanged() {
         assert_eq!(write_incremental(&doc, &SaveOptions::default()).unwrap(), before);
     }
 }
+
+/// Text recognition can box a check box in with the label beside it, so the word's box begins
+/// left of the check box's right edge. It's still the label; a word really to the left isn't.
+#[test]
+fn a_recognized_label_whose_box_takes_in_the_check_box_still_names_it() {
+    use crate::detect::{Kind, Shapes, Word, detect};
+    let shapes = Shapes { boxes: vec![[30.0, 50.0, 40.0, 60.0]], ..Shapes::default() };
+    let named = |word: &str, rect: [f64; 4]| {
+        let found = detect(&[Word { text: word.into(), rect }], &shapes, &[], &[]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].kind, Kind::CheckBox);
+        found[0].name.clone()
+    };
+    assert_eq!(named("Haupt", [29.0, 49.0, 70.0, 60.0]), "Haupt");
+    assert_ne!(named("Before", [2.0, 49.0, 28.0, 60.0]), "Before");
+}

@@ -169,6 +169,9 @@ impl PdfCraftApp {
             os_events: None,
             host_save: None,
             host_dirty: None,
+            host_frame: None,
+            host_open_url: None,
+            hide_title_bar: false,
             close_request: None,
             save_prompt_button: Default::default(),
             save_prompt_seen: false,
@@ -576,6 +579,10 @@ impl eframe::App for PdfCraftApp {
                 report(dirty);
             }
         }
+        if let Some(mut frame) = self.host_frame.take() {
+            frame(self, ctx);
+            self.host_frame = Some(frame);
+        }
         self.poll_updates();
         self.poll_print();
         // Shortcuts deferred last frame: the text field has taken that frame's typing since.
@@ -667,7 +674,9 @@ impl eframe::App for PdfCraftApp {
         if self.draws_window_frame() {
             window_controls::resize_edges(&ctx);
         }
-        chrome::tab_strip(self, ui);
+        if !self.hide_title_bar {
+            chrome::tab_strip(self, ui);
+        }
         chrome::mode_bar(self, ui);
         // Whichever way another tab came to the front, it shows instead of the expanded view.
         if self.all_tools_full && self.all_tools_tab != self.shown_tab() {

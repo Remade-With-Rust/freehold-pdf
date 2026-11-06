@@ -62,6 +62,14 @@ impl PdfCraftApp {
     }
 
     /// The first tab with unsaved changes.
+    /// The first document with unsaved work, for a host's recovery copy: its bytes as saving would
+    /// write them, its name, and its edit counter. `None` with nothing unsaved.
+    pub fn dirty_document(&self) -> Option<(pdfcraft_engine::DocId, String, u64)> {
+        let view = self.views.get(self.first_dirty()?)?;
+        let doc = self.session.get(view.id)?;
+        Some((view.id, doc.name.clone(), doc.edit_generation()))
+    }
+
     pub fn first_dirty(&self) -> Option<usize> {
         (0..self.views.len()).find(|&i| self.has_unsaved_work(i))
     }

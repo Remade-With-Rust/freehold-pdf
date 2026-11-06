@@ -3,6 +3,8 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+mod snapshot_pace;
+
 /// The process allocator: rusty_alloc (Remade With Rust), pure Rust. A double free aborts instead
 /// of handing one block to two owners.
 #[global_allocator]
@@ -74,6 +76,10 @@ fn main() {
                         bridge.listen(app.startup_inbox.clone(), cc.egui_ctx.clone());
                         app.host_save = Some(bridge.save_fn());
                         app.host_dirty = Some(bridge.dirty_fn());
+                        app.host_frame = Some(bridge.frame_fn());
+                        app.host_open_url = Some(bridge.open_url_fn());
+                        // `?chrome=notitlebar` (or `none`): the host page shows the name itself.
+                        app.hide_title_bar = matches!(query_param("chrome").as_deref(), Some("none" | "notitlebar"));
                         bridge.post_ready();
                     } else if query_param("host").as_deref() == Some("parent") {
                         eframe::web_sys::console::warn_1(
@@ -138,6 +144,12 @@ async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
 ///   a transferred `ArrayBuffer`. The parent stores the file (and reports its own errors).
 /// - `pdfcraft:dirty` (to the parent): `{ dirty }` whenever unsaved work appears or goes away.
 /// - `pdfcraft:failed` (to the parent): `{ error }` when the app couldn't start.
+/// - `pdfcraft:snapshot` (to the parent): `{ name, bytes }`, a recovery copy of a document with
+///   unsaved changes, while it stays dirty (`snapshot_pace`). It doesn't mark anything saved.
+/// - `pdfcraft:request-save` (from the parent): save as File › Save does; the file arrives as
+///   `pdfcraft:save`.
+/// - `pdfcraft:open-url` (to the parent): `{ url }`, a link the user followed. A sandboxed frame
+///   can't open a window itself.
 ///
 /// Only the parent window on the app's own origin is heard or answered. With a parent on
 /// another origin there is no bridge: the app runs as if unframed and saves download.
@@ -150,6 +162,8 @@ mod host {
         window: web_sys::Window,
         parent: web_sys::Window,
         origin: String,
+        /// The parent asked for a save; the next frame does it.
+        save_requested: std::rc::Rc<std::cell::Cell<bool>>,
     }
 
     impl Bridge {
@@ -167,7 +181,7 @@ mod host {
             if parent.location().origin().ok()? != origin {
                 return None;
             }
-            Some(Self { window, parent, origin })
+            Some(Self { window, parent, origin, save_requested: Default::default() })
         }
 
         fn post(&self, message: &js_sys::Object, transfer: Option<&JsValue>) -> Result<(), String> {
@@ -195,12 +209,19 @@ mod host {
         pub fn listen(&self, inbox: pdfcraft_ui_egui::Inbox, ctx: egui::Context) {
             let parent = self.parent.clone();
             let origin = self.origin.clone();
+            let save_requested = self.save_requested.clone();
             let on_message = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
                 if event.origin() != origin || !event.source().is_some_and(|s| js_sys::Object::is(&s, &parent)) {
                     return;
                 }
                 let data = event.data();
-                if string(&data, "type").as_deref() != Some("pdfcraft:open") {
+                let kind = string(&data, "type");
+                if kind.as_deref() == Some("pdfcraft:request-save") {
+                    save_requested.set(true);
+                    ctx.request_repaint();
+                    return;
+                }
+                if kind.as_deref() != Some("pdfcraft:open") {
                     return;
                 }
                 let name = string(&data, "name").filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "document.pdf".to_string());
@@ -231,6 +252,45 @@ mod host {
                     message(&[("type", "pdfcraft:save".into()), ("name", name.into()), ("saveAs", save_as.into()), ("bytes", buffer.clone().into())])
                         .ok_or_else(|| "couldn't build the message".to_string())?;
                 bridge.post(&m, Some(&buffer))
+            })
+        }
+
+        /// Each frame: a save the parent asked for, and a recovery copy when one is due.
+        pub fn frame_fn(&self) -> pdfcraft_ui_egui::HostFrameFn {
+            let bridge = self.clone();
+            let mut pace = crate::snapshot_pace::SnapshotPace::default();
+            Box::new(move |app, ctx| {
+                if bridge.save_requested.take() {
+                    app.execute("file.save");
+                }
+                let dirty = app.dirty_document();
+                let now = js_sys::Date::now();
+                let due = pace.due(now, dirty.as_ref().map_or(0, |d| d.2), dirty.is_some());
+                if pace.waiting() {
+                    ctx.request_repaint_after(std::time::Duration::from_secs(1));
+                }
+                let Some((id, name, _)) = dirty.filter(|_| due) else { return };
+                let bytes = app.session.save_bytes(id);
+                let finished = js_sys::Date::now();
+                pace.taken(finished, finished - now);
+                let sent = bytes.map_err(|e| e.to_string()).and_then(|bytes| {
+                    let buffer = js_sys::Uint8Array::from(bytes.as_slice()).buffer();
+                    let m = message(&[("type", "pdfcraft:snapshot".into()), ("name", name.as_str().into()), ("bytes", buffer.clone().into())])
+                        .ok_or_else(|| "couldn't build the message".to_string())?;
+                    bridge.post(&m, Some(&buffer))
+                });
+                if let Err(e) = sent {
+                    eframe::web_sys::console::warn_1(&format!("no recovery copy of {name}: {e}").into());
+                }
+            })
+        }
+
+        pub fn open_url_fn(&self) -> Box<dyn Fn(&str)> {
+            let bridge = self.clone();
+            Box::new(move |url: &str| {
+                if let Some(m) = message(&[("type", "pdfcraft:open-url".into()), ("url", url.into())]) {
+                    let _ = bridge.post(&m, None);
+                }
             })
         }
 
