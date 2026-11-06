@@ -448,7 +448,7 @@ pub struct PdfCraftApp {
     /// Run each frame for the embedding page: recovery copies, saves it asks for (web).
     pub host_frame: Option<HostFrameFn>,
     /// How opening a file the embedding page sent went (name, error) (web).
-    pub host_opened: Option<Box<dyn Fn(&str, Result<(), &str>)>>,
+    pub host_opened: Option<Box<dyn Fn(&str, Result<bool, &str>)>>,
     /// The print dialog's Print goes to the embedding page, as it does in the other tools (web).
     pub host_print: Option<HostPrintFn>,
     /// Links go to the embedding page, because a sandboxed frame can't open a window (web).

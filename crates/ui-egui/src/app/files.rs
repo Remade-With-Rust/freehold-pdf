@@ -77,6 +77,12 @@ impl PdfCraftApp {
         self.open_bytes_with_focus(name, path, bytes, true)
     }
 
+    /// Whether the file opened last had damage repaired, which is what the notice over its pages
+    /// says. New tabs go at the end.
+    pub(super) fn last_open_repaired(&self) -> bool {
+        self.views.last().and_then(|view| self.session.get(view.id)).is_some_and(|doc| !doc.repair_log().is_empty())
+    }
+
     pub(super) fn open_bytes_with_focus(&mut self, name: &str, path: Option<String>, bytes: Vec<u8>, activate: bool) -> Result<(), String> {
         // Images and text files become new, unsaved PDFs (Create a PDF).
         let active = self.active;
@@ -473,7 +479,7 @@ impl PdfCraftApp {
             // A recovered encrypted document is open once its prompt is gone.
             Ok(()) if self.password_prompt.is_none() => {
                 if let Some(report) = &self.host_opened {
-                    report(&p.name, Ok(()));
+                    report(&p.name, Ok(self.last_open_repaired()));
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 if let Some(path) = path_for_watch.as_deref()

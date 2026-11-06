@@ -150,9 +150,10 @@ async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
 ///   unsaved changes, while it stays dirty (`snapshot_pace`). It doesn't mark anything saved.
 /// - `pdfcraft:request-save` (from the parent): save as File › Save does; the file arrives as
 ///   `pdfcraft:save`.
-/// - `pdfcraft:opened` (to the parent): `{ name, password? }`, a file the parent sent is open. With
-///   `password: true` it isn't yet: the prompt is showing, nothing is saved or copied to the
-///   parent, and a second `opened` follows if the file opens.
+/// - `pdfcraft:opened` (to the parent): `{ name, password?, repaired? }`, a file the parent sent is
+///   open. With `password: true` it isn't yet: the prompt is showing, nothing is saved or copied to
+///   the parent, and a second `opened` follows if the file opens. With `repaired: true` it was
+///   damaged: what's open, and what a save writes, is what could be recovered from it.
 /// - `pdfcraft:open-failed` (to the parent): `{ name, error, code? }`, a file couldn't be opened;
 ///   `code` is `cancelled` when the person cancelled its password prompt. Nothing is saved or
 ///   copied to the parent after this, until that file opens.
@@ -273,9 +274,9 @@ mod host {
             })
         }
 
-        pub fn opened_fn(&self) -> Box<dyn Fn(&str, Result<(), &str>)> {
+        pub fn opened_fn(&self) -> Box<dyn Fn(&str, Result<bool, &str>)> {
             let bridge = self.clone();
-            Box::new(move |name: &str, result: Result<(), &str>| {
+            Box::new(move |name: &str, result: Result<bool, &str>| {
                 {
                     let mut host_file = bridge.host_file.borrow_mut();
                     if host_file.get_or_insert_with(|| name.to_string()) == name {
@@ -283,7 +284,8 @@ mod host {
                     }
                 }
                 let m = match result {
-                    Ok(()) => message(&[("type", "pdfcraft:opened".into()), ("name", name.into())]),
+                    Ok(false) => message(&[("type", "pdfcraft:opened".into()), ("name", name.into())]),
+                    Ok(true) => message(&[("type", "pdfcraft:opened".into()), ("name", name.into()), ("repaired", true.into())]),
                     Err(pdfcraft_ui_egui::OPEN_PASSWORD) => message(&[("type", "pdfcraft:opened".into()), ("name", name.into()), ("password", true.into())]),
                     Err(pdfcraft_ui_egui::OPEN_CANCELLED) => message(&[("type", "pdfcraft:open-failed".into()), ("name", name.into()), ("error", "The password prompt was cancelled.".into()), ("code", "cancelled".into())]),
                     Err(error) => message(&[("type", "pdfcraft:open-failed".into()), ("name", name.into()), ("error", error.into())]),

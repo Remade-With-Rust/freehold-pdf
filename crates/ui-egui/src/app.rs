@@ -534,7 +534,8 @@ impl eframe::App for PdfCraftApp {
                 let opened = self.open_bytes_with_focus(&name, None, bytes, activate);
                 if let Some(report) = &self.host_opened {
                     let waiting = opened.is_ok() && self.password_prompt.is_some();
-                    report(&name, if waiting { Err(crate::hooks::OPEN_PASSWORD) } else { opened.as_ref().map(|_| ()).map_err(|e| e.as_str()) });
+                    let repaired = self.last_open_repaired();
+                    report(&name, if waiting { Err(crate::hooks::OPEN_PASSWORD) } else { opened.as_ref().map(|_| repaired).map_err(|e| e.as_str()) });
                 }
                 if let Err(e) = opened {
                     self.notify_fmt("Couldn't open {name}: {e}", &[("name", &name), ("e", &e)]);
