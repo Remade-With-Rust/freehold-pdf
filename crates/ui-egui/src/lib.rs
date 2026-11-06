@@ -15,6 +15,9 @@
 pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.pdfcraft.png")),
     accent: Some([0xb7, 0x02, 0x28]),
+    id: "freehold-pdf",
+    name: "Freehold PDF",
+    developer: "Freehold",
     ..craft_update::suite::PDFCRAFT
 };
 
@@ -686,3 +689,6 @@ pub struct PdfCraftApp {
     /// An absolute GoToR target waiting for approval, before any target-file I/O (#1364).
     pub pending_remote_link: Option<PendingRemoteLink>,
 }
+
+
+pub use pdfcraft_engine::js::start_with_scripts_off;

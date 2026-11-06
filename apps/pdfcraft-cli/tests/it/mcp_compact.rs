@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 /// Run `pdfcraft-cli mcp <flags>` over an initialize request plus `requests` and return the replies to `requests`.
 fn session(flags: &[&str], requests: &[Value]) -> Vec<Value> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_pdfcraft-cli"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_freehold-pdf-cli"))
         .arg("mcp")
         .args(flags)
         .stdin(Stdio::piped())
@@ -40,7 +40,7 @@ fn listed_tools(flags: &[&str]) -> Vec<String> {
 #[test]
 fn mcp_rejects_unknown_options_before_starting_the_server() {
     for option in ["--totally-bogus-flag", "--rot", "--root=."] {
-        let out = Command::new(env!("CARGO_BIN_EXE_pdfcraft-cli")).args(["mcp", option]).output().expect("run CLI");
+        let out = Command::new(env!("CARGO_BIN_EXE_freehold-pdf-cli")).args(["mcp", option]).output().expect("run CLI");
 
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success(), "mcp {option} unexpectedly succeeded");
@@ -64,10 +64,10 @@ fn compact_flag_shortens_the_tool_list() {
 
 #[test]
 fn compact_flag_keeps_the_root() {
-    let root = std::env::temp_dir().join(format!("pdfcraft-cli-compact-root-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("freehold-pdf-cli-compact-root-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let outside = std::env::temp_dir().join(format!("pdfcraft-cli-compact-outside-{}.pdf", std::process::id()));
+    let outside = std::env::temp_dir().join(format!("freehold-pdf-cli-compact-outside-{}.pdf", std::process::id()));
     let outside = outside.to_string_lossy().into_owned();
     let root_arg = root.to_string_lossy().into_owned();
     let open_outside =

@@ -252,10 +252,11 @@ impl Session {
     /// Preferences ▸ JavaScript ▸ Enable Acrobat JavaScript (on by default).
     pub fn set_javascript(&mut self, on: bool) {
         self.js_off = !on;
+        self.js_chosen = true;
     }
 
     pub fn javascript(&self) -> bool {
-        !self.js_off
+        !self.scripts_off()
     }
 
     /// What scripts printed or asked for since the last call (alerts, console, print, …).
@@ -267,7 +268,7 @@ impl Session {
     /// the console (no target). Field changes and `resetForm` are applied as one undoable step;
     /// everything else the script asked for is returned.
     pub fn run_javascript(&mut self, id: DocId, script: &str, target: Option<&str>) -> Result<Outcome, EditError> {
-        if self.js_off {
+        if self.scripts_off() {
             return Err(EditError::Invalid("JavaScript is turned off (Preferences ▸ JavaScript)".into()));
         }
         let doc = self.get(id).ok_or(EditError::NoDocument)?;
@@ -553,5 +554,20 @@ mod review_tests {
         let mut missing = first;
         missing.name = "missing".into();
         assert!(changes(&before, &[missing]).is_empty());
+    }
+}
+
+
+static SCRIPTS_OFF_UNTIL_CHOSEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// For a program that keeps scripts in files off until a person turns them on in Preferences. Call
+/// it once, before the first document opens.
+pub fn start_with_scripts_off() {
+    SCRIPTS_OFF_UNTIL_CHOSEN.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+impl Session {
+    pub(crate) fn scripts_off(&self) -> bool {
+        self.js_off || (!self.js_chosen && SCRIPTS_OFF_UNTIL_CHOSEN.load(std::sync::atomic::Ordering::Relaxed))
     }
 }

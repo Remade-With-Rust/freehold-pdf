@@ -52,6 +52,11 @@ ignore = [
     # private-key operations use aws-lc-rs on native targets and are refused in the browser
     # (ADR-0009). Revisit when a fixed `rsa` ships.
     { id = "RUSTSEC-2023-0071", reason = "rsa is used for verification only (ADR-0009)" },
+    { id = "RUSTSEC-2026-0367", reason = "zip 8.6 through candle-core, which never calls extract" },
+    { id = "RUSTSEC-2026-0368", reason = "zip 8.6 through candle-core, which never calls extract" },
+    { id = "RUSTSEC-2026-0369", reason = "zip 8.6 through candle-core, which never calls extract" },
+    { id = "RUSTSEC-2026-0429", reason = "zip 8.6 through candle-core, which never calls extract" },
+    { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained; compile-time proc macro, no vulnerability" },
     # proc-macro-error is unmaintained (no vulnerability). It reaches the tree as a proc macro of
     # winprint's fmt-derive (craft-print's Windows spooler), so it runs at compile time on Windows
     # and is not in the binary.

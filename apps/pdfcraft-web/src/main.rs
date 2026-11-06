@@ -4,6 +4,8 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod snapshot_pace;
+#[cfg(target_arch = "wasm32")]
+mod pack_fonts;
 
 /// The process allocator: rusty_alloc (Remade With Rust), pure Rust. A double free aborts instead
 /// of handing one block to two owners.
@@ -15,6 +17,7 @@ fn main() {
     use eframe::wasm_bindgen::JsCast;
     use pdfcraft_ui_egui::PdfCraftApp;
 
+    pdfcraft_ui_egui::start_with_scripts_off();
     let options = eframe::WebOptions { renderer: eframe::Renderer::Glow, ..Default::default() };
     wasm_bindgen_futures::spawn_local(async move {
         let Some(canvas) = web_sys::window()
@@ -48,7 +51,7 @@ fn main() {
                                     }
                                 }
                                 Err(e) => {
-                                    eframe::web_sys::console::error_1(&format!("PdfCraft: could not fetch {url}: {e}").into());
+                                    eframe::web_sys::console::error_1(&format!("Freehold PDF: could not fetch {url}: {e}").into());
                                     // Shown in the app too, not only in the console (#173).
                                     if let Ok(mut q) = failed.lock() {
                                         q.push((name, e));
@@ -61,6 +64,10 @@ fn main() {
                     // eframe never raises a close request on a browser reload or tab close, so `guard_quit` never
                     // prompts; ask the browser to confirm instead while a document has unsaved work (#812).
                     warn_before_unload(app.unsaved_flag.clone());
+                    crate::pack_fonts::start(&cc.egui_ctx, query_param("fonts"), |_| false);
+                    app.host_frame = Some(Box::new(|_, ctx| {
+                        crate::pack_fonts::poll(ctx);
+                    }));
                     // `?host=parent`: a same-origin page embedding PdfCraft in an iframe (such
                     // as the Nextcloud app) passes files in and takes saves back (`host` below).
                     if query_param("host").as_deref() == Some("parent")
@@ -85,7 +92,7 @@ fn main() {
                         bridge.post_ready();
                     } else if query_param("host").as_deref() == Some("parent") {
                         eframe::web_sys::console::warn_1(
-                            &"PdfCraft: ?host=parent needs a framing page on the same origin; saves download instead".into(),
+                            &"Freehold PDF: ?host=parent needs a framing page on the same origin; saves download instead".into(),
                         );
                     }
                     Ok(Box::new(app))
@@ -157,6 +164,7 @@ async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
 /// - `pdfcraft:open-failed` (to the parent): `{ name, error, code? }`, a file couldn't be opened;
 ///   `code` is `cancelled` when the person cancelled its password prompt. Nothing is saved or
 ///   copied to the parent after this, until that file opens.
+/// - `pdfcraft:fonts-missing` (to the parent): `{ scripts }`, scripts the font pack couldn't supply.
 /// - `pdfcraft:print` (to the parent): `{ name, bytes }`, the print-ready PDF, in place of the
 ///   browser's print dialog. The same message as the other tools' bridges.
 /// - `pdfcraft:open-url` (to the parent): `{ url }`, a link the user followed. A sandboxed frame
@@ -311,6 +319,13 @@ mod host {
             let bridge = self.clone();
             let mut pace = crate::snapshot_pace::SnapshotPace::default();
             Box::new(move |app, ctx| {
+                let (_, missing) = crate::pack_fonts::poll(ctx);
+                if !missing.is_empty() {
+                    let scripts: js_sys::Array = missing.iter().map(|s| JsValue::from_str(s)).collect();
+                    if let Some(m) = message(&[("type", "pdfcraft:fonts-missing".into()), ("scripts", scripts.into())]) {
+                        let _ = bridge.post(&m, None);
+                    }
+                }
                 if bridge.save_requested.take() {
                     app.execute("file.save");
                 }

@@ -9,7 +9,7 @@ version = "0.18.2"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"
-repository = "https://github.com/storytold/pdfcraft"
+repository = "https://mata.network/help"
 
 [workspace.dependencies]
 # Remade With Rust: pure-Rust allocator (a double free aborts instead of handing one block to
@@ -166,3 +166,13 @@ eframe = { git = "https://github.com/storytold/egui.git", rev = "6d518fc79968157
 egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 winit = { git = "https://github.com/storytold/winit.git", rev = "a517b3846ee8457d84ee4975110bfda6797c44dc" }
+
+[patch."https://github.com/storytold/craft-libs"]
+craft-ui = { path = "../craft-libs-787a7a0/crates/ui" }
+craft-quit = { path = "../craft-libs-787a7a0/crates/quit" }
+craft-menu = { path = "../craft-libs-787a7a0/crates/menu" }
+craft-keymap = { path = "../craft-libs-787a7a0/crates/keymap" }
+craft-i18n = { path = "../craft-libs-787a7a0/crates/i18n" }
+craft-print = { path = "../craft-libs-787a7a0/crates/print" }
+craft-docpath = { path = "../craft-libs-787a7a0/crates/docpath" }
+craft-update = { path = "../craft-libs-787a7a0/crates/update" }
