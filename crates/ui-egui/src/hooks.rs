@@ -26,6 +26,12 @@ pub type HostSaveFn = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
 /// Told every frame whether any tab has unsaved work, so a host page can warn before leaving.
 pub type HostDirtyFn = Box<dyn FnMut(bool)>;
 
+/// What `host_opened` reports while a file waits for its password: the prompt is showing.
+pub const OPEN_PASSWORD: &str = "password";
+
+/// What `host_opened` reports for a password prompt that was cancelled.
+pub const OPEN_CANCELLED: &str = "cancelled";
+
 /// Hands the PDF to print (name, bytes) to a page embedding the app, which prints it.
 pub type HostPrintFn = Box<dyn Fn(&str, &[u8]) -> Result<(), String>>;
 

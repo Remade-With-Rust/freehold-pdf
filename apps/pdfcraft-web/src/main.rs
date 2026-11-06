@@ -79,6 +79,7 @@ fn main() {
                         app.host_frame = Some(bridge.frame_fn());
                         app.host_open_url = Some(bridge.open_url_fn());
                         app.host_print = Some(bridge.print_fn());
+                        app.host_opened = Some(bridge.opened_fn());
                         // `?chrome=notitlebar` (or `none`): the host page shows the name itself.
                         app.hide_title_bar = matches!(query_param("chrome").as_deref(), Some("none" | "notitlebar"));
                         bridge.post_ready();
@@ -149,6 +150,12 @@ async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
 ///   unsaved changes, while it stays dirty (`snapshot_pace`). It doesn't mark anything saved.
 /// - `pdfcraft:request-save` (from the parent): save as File › Save does; the file arrives as
 ///   `pdfcraft:save`.
+/// - `pdfcraft:opened` (to the parent): `{ name, password? }`, a file the parent sent is open. With
+///   `password: true` it isn't yet: the prompt is showing, nothing is saved or copied to the
+///   parent, and a second `opened` follows if the file opens.
+/// - `pdfcraft:open-failed` (to the parent): `{ name, error, code? }`, a file couldn't be opened;
+///   `code` is `cancelled` when the person cancelled its password prompt. Nothing is saved or
+///   copied to the parent after this, until that file opens.
 /// - `pdfcraft:print` (to the parent): `{ name, bytes }`, the print-ready PDF, in place of the
 ///   browser's print dialog. The same message as the other tools' bridges.
 /// - `pdfcraft:open-url` (to the parent): `{ url }`, a link the user followed. A sandboxed frame
@@ -167,6 +174,11 @@ mod host {
         origin: String,
         /// The parent asked for a save; the next frame does it.
         save_requested: std::rc::Rc<std::cell::Cell<bool>>,
+        /// The file the parent sent: the first one any open reported on.
+        host_file: std::rc::Rc<std::cell::RefCell<Option<String>>>,
+        /// That file didn't open. What the app holds now isn't that file, so nothing goes back: a
+        /// save or a recovery copy could replace the real one.
+        open_failed: std::rc::Rc<std::cell::Cell<bool>>,
     }
 
     impl Bridge {
@@ -184,7 +196,7 @@ mod host {
             if parent.location().origin().ok()? != origin {
                 return None;
             }
-            Some(Self { window, parent, origin, save_requested: Default::default() })
+            Some(Self { window, parent, origin, save_requested: Default::default(), host_file: Default::default(), open_failed: Default::default() })
         }
 
         fn post(&self, message: &js_sys::Object, transfer: Option<&JsValue>) -> Result<(), String> {
@@ -250,11 +262,35 @@ mod host {
         pub fn save_fn(&self) -> pdfcraft_ui_egui::HostSaveFn {
             let bridge = self.clone();
             Box::new(move |name: &str, bytes: &[u8], save_as: bool| {
+                if bridge.open_failed.get() {
+                    return Err("the file didn't open, so nothing is saved".to_string());
+                }
                 let buffer = js_sys::Uint8Array::from(bytes).buffer();
                 let m =
                     message(&[("type", "pdfcraft:save".into()), ("name", name.into()), ("saveAs", save_as.into()), ("bytes", buffer.clone().into())])
                         .ok_or_else(|| "couldn't build the message".to_string())?;
                 bridge.post(&m, Some(&buffer))
+            })
+        }
+
+        pub fn opened_fn(&self) -> Box<dyn Fn(&str, Result<(), &str>)> {
+            let bridge = self.clone();
+            Box::new(move |name: &str, result: Result<(), &str>| {
+                {
+                    let mut host_file = bridge.host_file.borrow_mut();
+                    if host_file.get_or_insert_with(|| name.to_string()) == name {
+                        bridge.open_failed.set(result.is_err());
+                    }
+                }
+                let m = match result {
+                    Ok(()) => message(&[("type", "pdfcraft:opened".into()), ("name", name.into())]),
+                    Err(pdfcraft_ui_egui::OPEN_PASSWORD) => message(&[("type", "pdfcraft:opened".into()), ("name", name.into()), ("password", true.into())]),
+                    Err(pdfcraft_ui_egui::OPEN_CANCELLED) => message(&[("type", "pdfcraft:open-failed".into()), ("name", name.into()), ("error", "The password prompt was cancelled.".into()), ("code", "cancelled".into())]),
+                    Err(error) => message(&[("type", "pdfcraft:open-failed".into()), ("name", name.into()), ("error", error.into())]),
+                };
+                if let Some(m) = m {
+                    let _ = bridge.post(&m, None);
+                }
             })
         }
 
@@ -282,7 +318,7 @@ mod host {
                 if pace.waiting() {
                     ctx.request_repaint_after(std::time::Duration::from_secs(1));
                 }
-                let Some((id, name, _)) = dirty.filter(|_| due) else { return };
+                let Some((id, name, _)) = dirty.filter(|_| due && !bridge.open_failed.get()) else { return };
                 let bytes = app.session.save_bytes(id);
                 let finished = js_sys::Date::now();
                 pace.taken(finished, finished - now);

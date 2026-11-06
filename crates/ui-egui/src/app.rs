@@ -170,6 +170,7 @@ impl PdfCraftApp {
             host_save: None,
             host_dirty: None,
             host_frame: None,
+            host_opened: None,
             host_print: None,
             host_open_url: None,
             hide_title_bar: false,
@@ -530,7 +531,12 @@ impl eframe::App for PdfCraftApp {
             let startup = self.startup_inbox.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
             for (name, bytes) in startup {
                 let activate = !self.startup_superseded;
-                if let Err(e) = self.open_bytes_with_focus(&name, None, bytes, activate) {
+                let opened = self.open_bytes_with_focus(&name, None, bytes, activate);
+                if let Some(report) = &self.host_opened {
+                    let waiting = opened.is_ok() && self.password_prompt.is_some();
+                    report(&name, if waiting { Err(crate::hooks::OPEN_PASSWORD) } else { opened.as_ref().map(|_| ()).map_err(|e| e.as_str()) });
+                }
+                if let Err(e) = opened {
                     self.notify_fmt("Couldn't open {name}: {e}", &[("name", &name), ("e", &e)]);
                 }
             }
