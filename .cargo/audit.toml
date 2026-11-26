@@ -1,0 +1,5 @@
+# Written by brandkit. zip 8.6 reaches PDF only through candle-core, which reads entries into memory
+# and never calls `extract`, where these four advisories are. PDF's own crates don't use zip. Marvin
+# is an RSA private-key timing attack: `rsa` is used only to verify signatures (ADR-0009).
+[advisories]
+ignore = ["RUSTSEC-2026-0367", "RUSTSEC-2026-0368", "RUSTSEC-2026-0369", "RUSTSEC-2026-0429", "RUSTSEC-2023-0071"]

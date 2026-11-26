@@ -14,6 +14,7 @@ pub struct CraftFont {
 }
 
 include!(concat!(env!("OUT_DIR"), "/craft_fonts.rs"));
+pub static CRAFT_FONTS: craft_font_pack::Fonts<CraftFont> = craft_font_pack::Fonts::new(EMBEDDED_CRAFT_FONTS, |f| CraftFont { family: f.family, style: f.style, scripts: f.scripts, bytes: f.bytes });
 
 impl CraftFont {
     /// Whether the font is meant for `script` (ISO 15924, e.g. `"Jpan"`).
@@ -99,7 +100,7 @@ pub fn ui_hebrew_fonts() -> Vec<&'static CraftFont> {
 /// The face for Hebrew text written into PDFs: the `Hebr` face of the asked weight, else its
 /// Regular, else any `Hebr` face. `None` without craft-fonts or without a Hebrew face.
 pub fn document_hebrew_font(bold: bool) -> Option<&'static CraftFont> {
-    hebrew_face(CRAFT_FONTS, bold)
+    hebrew_face(&CRAFT_FONTS, bold)
 }
 
 fn hebrew_face(faces: &[CraftFont], bold: bool) -> Option<&CraftFont> {
@@ -133,7 +134,7 @@ fn order_cjk<'a>(faces: impl IntoIterator<Item = &'a CraftFont>, prefer_hans: bo
 /// The face for Japanese text written into PDFs (serif document text): Shippori Mincho, then
 /// BIZ UDMincho, then any other regular `Jpan` face. `None` without craft-fonts.
 pub fn document_japanese_font() -> Option<&'static CraftFont> {
-    document_face(CRAFT_FONTS, true, false)
+    document_face(&CRAFT_FONTS, true, false)
 }
 
 /// A real Japanese document face matching serif/sans and weight where available.
@@ -141,7 +142,7 @@ pub fn document_japanese_font() -> Option<&'static CraftFont> {
 /// serif text keeps the document Mincho preference. No synthetic weight or slant is applied.
 /// `None` without craft-fonts. The small web input currently has only Gothic Regular.
 pub fn document_japanese_font_for_style(serif: bool, bold: bool) -> Option<&'static CraftFont> {
-    document_face(CRAFT_FONTS, serif, bold)
+    document_face(&CRAFT_FONTS, serif, bold)
 }
 
 /// Every `Jpan` face that can stand in for the document text, the best match for the style first
@@ -149,7 +150,7 @@ pub fn document_japanese_font_for_style(serif: bool, bold: bool) -> Option<&'sta
 /// every glyph (their coverage of e.g. Cyrillic differs), so a caller can move on to the next one.
 /// Empty without craft-fonts.
 pub fn document_japanese_fonts_for_style(serif: bool, bold: bool) -> Vec<&'static CraftFont> {
-    document_faces(CRAFT_FONTS, serif, bold)
+    document_faces(&CRAFT_FONTS, serif, bold)
 }
 
 /// The scripts the bundled Inter faces are for.
@@ -209,7 +210,7 @@ const fn str_eq(a: &str, b: &str) -> bool {
     true
 }
 
-const fn find(family: &str, style: &str) -> Option<&'static [u8]> {
+fn find(family: &str, style: &str) -> Option<&'static [u8]> {
     let mut i = 0;
     while i < CRAFT_FONTS.len() {
         let f = &CRAFT_FONTS[i];
@@ -223,7 +224,7 @@ const fn find(family: &str, style: &str) -> Option<&'static [u8]> {
 
 /// Shippori Mincho Regular from craft-fonts, the preferred face for Japanese document text.
 /// `None` when PdfCraft was built without craft-fonts.
-pub static SHIPPORI_MINCHO: Option<&[u8]> = find("Shippori Mincho", "Regular");
+pub static SHIPPORI_MINCHO: std::sync::LazyLock<Option<&'static [u8]>> = std::sync::LazyLock::new(|| find("Shippori Mincho", "Regular"));
 
 #[cfg(test)]
 mod tests {
