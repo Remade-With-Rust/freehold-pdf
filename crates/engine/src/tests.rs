@@ -8375,7 +8375,10 @@ fn copy_image_reads_the_globals_of_a_jbig2_picture() {
     globals.extend_from_slice(&16u32.to_be_bytes());
     globals.extend_from_slice(&2u32.to_be_bytes());
     globals.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0]); // resolution, flags, striping
-    let image = [0, 0, 0, 1, 62, 0, 1, 0, 0, 0, 0];
+    // The image's own data: one extension segment (ISO/IEC 14492 7.4.14), which decoders skip. It
+    // has the 4-byte extension type the standard requires (a comment, not necessary): the JBIG2
+    // decoder refuses an empty one as truncated.
+    let image = [0, 0, 0, 1, 62, 0, 1, 0, 0, 0, 4, 0x20, 0, 0, 0];
     let stream = |dict: &str, data: &[u8]| {
         let mut o = format!("<< {dict} /Length {} >>\nstream\n", data.len()).into_bytes();
         o.extend_from_slice(data);
