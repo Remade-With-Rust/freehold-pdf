@@ -131,8 +131,8 @@ let report = optimize_with_progress(&mut doc, &settings, &mut |stage| keep_going
 The engine runs Remove Hidden Information (`pdfcraft-redact`) for the user-data categories,
 then this, then merges identical objects and writes a full, compressed save
 (`pdfcraft_engine::optimizer::OptimizeJob`, which the UI runs on a worker thread with a
-progress bar). JPEG decoding comes from `zune-jpeg` (the decoder behind `image` and the
-renderer), JPEG encoding and resampling from the `image` crate.
+progress bar). JPEG samples are decoded with `rusty_jpeg` (`pdfcraft_filters::jpeg_samples`),
+JPEG encoding and resampling come from the `image` crate.
 
 ## Target PDF version: partial compatibility
 

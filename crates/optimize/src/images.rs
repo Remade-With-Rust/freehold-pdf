@@ -610,27 +610,23 @@ fn adobe_transform(data: &[u8]) -> Option<Option<u8>> {
 /// of components), is too large, or its decoder reads the samples otherwise (for example
 /// components named R, G and B, which decoders take as stored, while `ycc` says YCbCr).
 fn jpeg_samples(data: &[u8], w: usize, h: usize, n: usize, ycc: bool) -> Option<Vec<u8>> {
-    use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+    use pdfcraft_filters::JpegSpace;
     if (w.checked_mul(h)? as u64) > MAX_PIXELS {
         return None;
     }
-    let options = DecoderOptions::default().set_strict_mode(false).set_max_width(usize::from(u16::MAX)).set_max_height(usize::from(u16::MAX));
-    let mut dec = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(data), options);
-    dec.decode_headers().ok()?;
-    if dec.dimensions()? != (w, h) || usize::from(dec.info()?.components) != n {
+    let header = pdfcraft_filters::jpeg_header(data)?;
+    if (header.width, header.height) != (w, h) || usize::from(header.components) != n {
         return None;
     }
-    let out = match (n, ycc, dec.input_colorspace()?) {
-        (1, _, ColorSpace::Luma) => ColorSpace::Luma,
-        (3, true, ColorSpace::YCbCr) => ColorSpace::RGB,
-        // As stored: no conversion either way. The decoder reports an Adobe marker's 0 as CMYK
-        // until it decodes, and then reads three such components as RGB.
-        (3, false, ColorSpace::YCbCr) => ColorSpace::YCbCr,
-        (3, false, ColorSpace::RGB | ColorSpace::CMYK) => ColorSpace::RGB,
+    let to_rgb = match (n, ycc, header.space) {
+        (1, _, JpegSpace::Gray) => false,
+        (3, true, JpegSpace::YCbCr) => true,
+        // As stored: no conversion either way, whether the components are named as YCbCr or RGB
+        // (or an Adobe marker's 0 says RGB).
+        (3, false, JpegSpace::YCbCr | JpegSpace::Rgb) => false,
         _ => return None,
     };
-    dec.set_options(options.jpeg_set_out_colorspace(out));
-    let px = dec.decode().ok()?;
+    let px = pdfcraft_filters::jpeg_samples(data, to_rgb)?;
     (px.len() == w.checked_mul(h)?.checked_mul(n)?).then_some(px)
 }
 

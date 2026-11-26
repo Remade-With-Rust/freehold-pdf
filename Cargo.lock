@@ -4778,7 +4778,6 @@ dependencies = [
  "png 0.18.1",
  "thiserror 2.0.21",
  "tiff",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -4871,6 +4870,7 @@ dependencies = [
  "hayro-jbig2",
  "proptest",
  "rusty_jbig2",
+ "rusty_jpeg",
  "rusty_tiff",
  "thiserror 2.0.21",
  "weezl 0.2.1",
@@ -4955,7 +4955,6 @@ dependencies = [
  "pdfcraft-render",
  "proptest",
  "thiserror 2.0.21",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -6402,6 +6401,12 @@ name = "rusty_jbig2"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4ae8c93186b4d6dfe523304a29fb336e33bc6e96d25bdc0a2dde7ddd97214af5"
+
+[[package]]
+name = "rusty_jpeg"
+version = "0.4.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cc69fa81cb3d73fc09c7576eadc03962c9721a3c52ea618376feae45843862a1"
 
 [[package]]
 name = "rusty_json_turbo"

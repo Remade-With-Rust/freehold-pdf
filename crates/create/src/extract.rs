@@ -299,11 +299,7 @@ thread_local! {
 /// The size a JPEG's header gives, which is what decoding it goes by, whatever its dictionary
 /// says: an image of one pixel can hold a header of 500 megapixels.
 fn jpeg_size(data: &[u8]) -> Option<(usize, usize)> {
-    use zune_jpeg::zune_core::{bytestream::ZCursor, options::DecoderOptions};
-    let options = DecoderOptions::default().set_strict_mode(false).set_max_width(usize::from(u16::MAX)).set_max_height(usize::from(u16::MAX));
-    let mut dec = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(data), options);
-    dec.decode_headers().ok()?;
-    dec.dimensions()
+    pdfcraft_filters::jpeg_header(data).map(|h| (h.width, h.height))
 }
 
 /// JPEG `data`, decoded, if its header says it is `w` × `h`.
@@ -334,20 +330,16 @@ fn jpeg_samples(data: &[u8], space: &Space, w: usize, h: usize) -> Option<(Vec<u
 /// A four-component JPEG's CMYK samples as the page reads them: as stored, not inverted the way
 /// a decoder converting to RGB inverts them, with YCCK converted to CMYK.
 fn cmyk_jpeg_samples(data: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
-    use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
-    let options = DecoderOptions::default().set_strict_mode(false).set_max_width(usize::from(u16::MAX)).set_max_height(usize::from(u16::MAX));
-    let mut dec = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(data), options);
-    dec.decode_headers().ok()?;
-    let input = dec.input_colorspace()?;
-    if !matches!(input, ColorSpace::CMYK | ColorSpace::YCCK) || dec.dimensions()? != (w, h) {
+    use pdfcraft_filters::JpegSpace;
+    let header = pdfcraft_filters::jpeg_header(data)?;
+    if !matches!(header.space, JpegSpace::Cmyk | JpegSpace::Ycck) || (header.width, header.height) != (w, h) {
         return None;
     }
-    dec.set_options(options.jpeg_set_out_colorspace(input));
-    let mut px = dec.decode().ok()?;
+    let mut px = pdfcraft_filters::jpeg_samples(data, false)?;
     if px.len() != w.checked_mul(h)?.checked_mul(4)? {
         return None;
     }
-    if input == ColorSpace::YCCK {
+    if header.space == JpegSpace::Ycck {
         for p in px.as_chunks_mut::<4>().0 {
             let (y, cb, cr) = (f32::from(p[0]), f32::from(p[1]) - 128.0, f32::from(p[2]) - 128.0);
             let ink = |rgb: f32| (255.0 - rgb).round().clamp(0.0, 255.0) as u8;

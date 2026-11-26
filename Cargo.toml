@@ -80,6 +80,8 @@ weezl = "0.2"
 rusty_tiff = { version = "0.1.9", default-features = false }
 # JBIG2 decoding (pdfcraft-filters): Remade With Rust.
 rusty_jbig2 = "0.1.1"
+# JPEG samples read directly (pdfcraft-filters `jpeg_samples`): Remade With Rust.
+rusty_jpeg = "0.4.14"
 # Independent CCITT and JBIG2 codecs, already in the tree through hayro: only the tests' oracles.
 hayro-ccitt = "0.3"
 hayro-jbig2 = "0.3"

@@ -17,10 +17,9 @@ pdfcraft-content = { workspace = true }
 pdfcraft-model = { workspace = true }
 pdfcraft-annot = { workspace = true }
 thiserror.workspace = true
-# JPEG decoding (zune-jpeg) and encoding, and bicubic resampling; already in the tree.
+# JPEG encoding and bicubic resampling; already in the tree. Samples are decoded through
+# pdfcraft-filters (`jpeg_samples`, rusty_jpeg).
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
-# The same JPEG decoder, used directly to read samples untransformed (/ColorTransform 0).
-zune-jpeg = "0.5"
 
 [dev-dependencies]
 pdfcraft-render = { workspace = true }
