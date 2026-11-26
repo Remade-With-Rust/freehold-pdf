@@ -22,6 +22,8 @@
 //! ```
 //! let mut work = 1 << 20;
 //! assert!(pdfcraft_filters::decode_jbig2_within(&[], None, 1, 1, 1 << 20, &mut work).is_err());
+//! // A JBIG2 image is charged all it was allowed, even when it fails.
+//! let mut work = 1 << 20;
 //! let p = pdfcraft_filters::CcittParams { columns: 8, ..Default::default() };
 //! assert!(pdfcraft_filters::decode_ccitt_within(&[], &p, 1, &mut work).is_ok());
 //! ```

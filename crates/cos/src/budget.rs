@@ -7,7 +7,7 @@ use pdfcraft_filters::FilterError;
 use crate::{CosError, Document, ObjRef, Object, Stream};
 
 /// The steps of decoding an operation over a document's images may take whatever the file's size.
-/// A step of JBIG2 decoding ([`hayro_jbig2::Image::decode_within`]) is about a pixel, and takes 6 to
+/// A step of JBIG2 decoding ([`pdfcraft_filters::decode_jbig2_within`]) is about a pixel, and takes 6 to
 /// 16 ns, so this is 2 to 5 minutes, and about as long again for what an operation does with the
 /// pixels. A page scanned at 300 dpi takes about 17 million, 8.4 for its pixels and that again to
 /// decode them, so this alone reads about 1,000 of them. A byte into or out of a filter is a step

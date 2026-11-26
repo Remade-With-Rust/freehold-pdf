@@ -4870,6 +4870,7 @@ dependencies = [
  "hayro-ccitt",
  "hayro-jbig2",
  "proptest",
+ "rusty_jbig2",
  "rusty_tiff",
  "thiserror 2.0.21",
  "weezl 0.2.1",
@@ -6395,6 +6396,12 @@ checksum = "459afe4dbfb04c034dce206b5db104b39b5dd174eb2233f769fa280a8cd70d6b"
 dependencies = [
  "rusty_alloc",
 ]
+
+[[package]]
+name = "rusty_jbig2"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ae8c93186b4d6dfe523304a29fb336e33bc6e96d25bdc0a2dde7ddd97214af5"
 
 [[package]]
 name = "rusty_json_turbo"

@@ -14,7 +14,7 @@ use crate::FilterError;
 use crate::mq::{Context, MqEncoder};
 
 /// The widest row, and the most rows, [`encode_jbig2_generic`] encodes: what `hayro-jbig2`, the
-/// decoder behind `JBIG2Decode` here, takes on a side. JBIG2 allows 32-bit sizes, but past this
+/// decoder the renderer draws `JBIG2Decode` with, takes on a side. JBIG2 allows 32-bit sizes, but past this
 /// nothing here could read the stream, and the optimizer, which doesn't read back what it stores,
 /// replaced such an image with one that draws nothing.
 pub const MAX_JBIG2_COLUMNS: u32 = 65_535;

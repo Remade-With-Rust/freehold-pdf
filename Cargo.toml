@@ -78,8 +78,9 @@ weezl = "0.2"
 # CCITT fax encoding and decoding (pdfcraft-filters): Remade With Rust. Without its TIFF JPEG
 # feature, which would bring a JPEG decoder for nothing.
 rusty_tiff = { version = "0.1.9", default-features = false }
-# Independent CCITT and JBIG2 codecs, already in the tree through hayro. hayro-ccitt is only the
-# tests' oracle now.
+# JBIG2 decoding (pdfcraft-filters): Remade With Rust.
+rusty_jbig2 = "0.1.1"
+# Independent CCITT and JBIG2 codecs, already in the tree through hayro: only the tests' oracles.
 hayro-ccitt = "0.3"
 hayro-jbig2 = "0.3"
 

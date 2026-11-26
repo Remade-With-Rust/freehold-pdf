@@ -1,12 +1,25 @@
-//! JBIG2 decoding for `JBIG2Decode` (ISO 32000-2 §7.4.7), through `hayro-jbig2`.
+//! JBIG2 decoding for `JBIG2Decode` (ISO 32000-2 §7.4.7), through Remade With Rust's `rusty_jbig2`.
 
 use crate::FilterError;
-use crate::ccitt::Rows;
 
 /// The largest JBIG2 page [`decode_jbig2_within`] decodes, in pixels. The decoder decodes a page whole,
 /// and takes pages of up to this many (20,000 × 10,000 decodes). It is also the most
 /// [`encode_jbig2_generic`](crate::encode_jbig2_generic) encodes, so what it stores reads back.
 pub const MAX_JBIG2_PIXELS: u64 = 1 << 28;
+
+/// What reading a byte of `data` or `globals` costs before anything is decoded, in the decoder's
+/// steps (about a pixel each).
+const READ_WORK: u64 = 4;
+
+/// The most one page may take, in the decoder's steps, as a multiple of its pixels: generic and
+/// text regions, symbol and pattern dictionaries, refinements and the drawing of each, on top of
+/// the page itself. `rusty_jbig2` doesn't say what a decode took, so an image is charged all it
+/// was allowed: [`PAGE_WORK_FACTOR`] times its pixels (with a row's overhead) and [`PAGE_WORK`].
+const PAGE_WORK_FACTOR: u64 = 8;
+
+/// The steps any page may take on top of [`PAGE_WORK_FACTOR`] times its pixels, for the
+/// dictionaries and tables a small page still reads.
+const PAGE_WORK: u64 = 1 << 22;
 
 /// A `JBIG2Decode` stream's `data`, with what its `/JBIG2Globals` stream decodes to, decoded as the
 /// filter gives it: `rows` rows of `columns` 1-bit samples, most significant bit first, each
@@ -14,24 +27,25 @@ pub const MAX_JBIG2_PIXELS: u64 = 1 << 28;
 ///
 /// The JBIG2 page has to be the image's size, `columns` × `rows`: PdfCraft's renderer draws the
 /// whole page into the image, so the rows of a page of another height wouldn't be the image's. The
-/// decoder decodes the page whole, so it is checked before it is decoded, and has to fit in `max`
-/// bytes as such rows and have at most [`MAX_JBIG2_PIXELS`]. Regions inside it are bounded by the
-/// decoder alone: a region may claim more pixels than its page, and is decoded before it is cut to
-/// the page. With no rows asked for, nothing is decoded.
+/// image's size is checked before anything is decoded: as such rows it has to fit in `max` bytes
+/// and have at most [`MAX_JBIG2_PIXELS`]; the page the data declares is checked against it after.
+/// Regions inside it are bounded by the decoder alone, each to [`MAX_JBIG2_PIXELS`]. With no rows
+/// asked for, nothing is decoded.
 ///
 /// Errors: `data` or `globals` that don't decode, or a page of another size
-/// ([`FilterError::Corrupt`]); a page past `max` ([`FilterError::LimitExceeded`]) or
-/// [`MAX_JBIG2_PIXELS`] ([`FilterError::Unsupported`], or `Corrupt` from the decoder, which has the
-/// same cap and can refuse the page first).
+/// ([`FilterError::Corrupt`]); an image past `max` ([`FilterError::LimitExceeded`]) or
+/// [`MAX_JBIG2_PIXELS`] ([`FilterError::Unsupported`]), or a page that takes more decoding than
+/// one of its size may ([`FilterError::Corrupt`]).
 ///
 /// Decoding spends from `work`: what decoding may still cost across a run of images, in the
-/// decoder's count of steps. There is no way in without it, so a run of images can't decode them
-/// without sharing an allowance. Reading `data` and `globals` is charged first
-/// ([`hayro_jbig2::charge_reading`]), so an image that turns out not to decode has paid for that,
-/// then what decoding takes ([`hayro_jbig2::Image::decode_within`]). An image takes at most what
-/// one decode may on top of its reading and its page, whatever `work` allows, and one that `work`
-/// can't pay for spends all of it. With nothing left an image isn't read at all, so the images after
-/// that one cost nothing but this check, however large their globals.
+/// decoder's count of steps, about a pixel each. There is no way in without it, so a run of images
+/// can't decode them without sharing an allowance. Reading `data` and `globals` is charged first,
+/// [`READ_WORK`] a byte, so an image that turns out not to decode has paid for that. Then the
+/// decoder is allowed what a page of the image's size may take ([`PAGE_WORK_FACTOR`],
+/// [`PAGE_WORK`]), or what `work` has left if that's less, and that is spent whether or not it took
+/// it all: the decoder doesn't say what it took. One that `work` can't pay for spends all of it.
+/// With nothing left an image isn't read at all, so the images after that one cost nothing but this
+/// check, however large their globals.
 pub fn decode_jbig2_within(data: &[u8], globals: Option<&[u8]>, columns: u32, rows: u32, max: usize, work: &mut u64) -> Result<Vec<u8>, FilterError> {
     if rows == 0 {
         return Ok(Vec::new());
@@ -39,38 +53,33 @@ pub fn decode_jbig2_within(data: &[u8], globals: Option<&[u8]>, columns: u32, ro
     if *work == 0 {
         return Err(FilterError::Spent);
     }
-    hayro_jbig2::charge_reading(work, data.len().saturating_add(globals.map_or(0, <[u8]>::len))).map_err(|_| FilterError::Spent)?;
+    let read = (data.len() as u64).saturating_add(globals.map_or(0, |g| g.len() as u64)).saturating_mul(READ_WORK);
+    crate::pay(work, read)?;
     let corrupt = |detail: String| FilterError::Corrupt { filter: "JBIG2Decode", detail };
-    let image = hayro_jbig2::Image::new_embedded(data, globals).map_err(|e| corrupt(e.to_string()))?;
-    let (width, height) = (image.width(), image.height());
-    if (width, height) != (columns, rows) {
-        return Err(corrupt(format!("a page of {width} × {height} pixels for an image of {columns} × {rows}")));
-    }
-    if u64::from(width) * u64::from(height) > MAX_JBIG2_PIXELS {
-        return Err(FilterError::Unsupported(format!("JBIG2 pages of {width} × {height} pixels")));
+    if u64::from(columns) * u64::from(rows) > MAX_JBIG2_PIXELS {
+        return Err(FilterError::Unsupported(format!("JBIG2 pages of {columns} × {rows} pixels")));
     }
     // u32 to usize: wasm32 and up have at least 32-bit usize.
-    let (width, height) = (width as usize, height as usize);
-    if width.div_ceil(8).checked_mul(height).is_none_or(|bytes| bytes > max) {
+    if (columns as usize).div_ceil(8).checked_mul(rows as usize).is_none_or(|bytes| bytes > max) {
         return Err(FilterError::LimitExceeded(max));
     }
-    let mut out = Rows::new(width, height, false);
-    // Stopped by what was left, it isn't a damaged image, whatever the decoder calls it.
-    image.decode_within(&mut out, work).map_err(|e| if *work == 0 { FilterError::Spent } else { corrupt(e.to_string()) })?;
-    Ok(out.out)
-}
-
-/// JBIG2 codes black as 1, which `JBIG2Decode` gives as 0.
-impl hayro_jbig2::Decoder for Rows {
-    fn push_pixel(&mut self, black: bool) {
-        self.push(!black, 1);
+    let page = u64::from(rows) * (u64::from(columns) + 4);
+    let allowed = page.saturating_mul(PAGE_WORK_FACTOR).saturating_add(PAGE_WORK).min(*work);
+    let limits = rusty_jbig2::Limits::default().with_max_pixels(MAX_JBIG2_PIXELS).with_max_work(allowed);
+    let decoded = rusty_jbig2::decode_jbig2_with(data, globals, &rusty_jbig2::DecodeOptions::new().with_limits(limits));
+    let out_of_work = allowed == *work;
+    *work -= allowed;
+    let bitmap = decoded.map_err(|e| match e {
+        // Stopped by what was left, it isn't a damaged image, whatever the decoder calls it.
+        rusty_jbig2::Error::LimitExceeded("max_work") if out_of_work => FilterError::Spent,
+        rusty_jbig2::Error::LimitExceeded("max_work") => corrupt(format!("more decoding than a page of {columns} × {rows} pixels may take")),
+        rusty_jbig2::Error::LimitExceeded(_) => FilterError::Unsupported(format!("JBIG2 data past the decoder's limits: {e}")),
+        e => corrupt(e.to_string()),
+    })?;
+    if (bitmap.width, bitmap.height) != (columns, rows) {
+        return Err(corrupt(format!("a page of {} × {} pixels for an image of {columns} × {rows}", bitmap.width, bitmap.height)));
     }
-    fn push_pixel_chunk(&mut self, black: bool, chunks: u32) {
-        self.push(!black, (chunks as usize).saturating_mul(8));
-    }
-    fn next_line(&mut self) {
-        self.end_row();
-    }
+    Ok(bitmap.into_pdf_samples())
 }
 
 #[cfg(test)]
@@ -281,43 +290,53 @@ mod tests {
         }
     }
 
-    /// What a page costs is the same however much a run has left. Given exactly that it decodes,
-    /// and less stops it: spending all that's left, and what comes after isn't read. A page that
-    /// fails still spends what it took.
+    /// What a page costs is its reading and what a page of its size may take, the same however much
+    /// a run has left, as the decoder doesn't say what it took. Given that it decodes; given less it
+    /// decodes if the decoder needs no more, and spends all that was left; given too little for the
+    /// page it stops, and what comes after isn't read. A page that fails still spends what it was
+    /// allowed.
     #[test]
-    fn a_run_of_images_spends_its_allowance_down_to_the_step() {
+    fn a_run_of_images_spends_its_allowance() {
         let (w, h) = (203u32, 41u32);
         let data = encode_jbig2_generic(&noise(w, h), w, h).unwrap();
         let whole = decode_jbig2(&data, None, w, h, usize::MAX).unwrap();
+        let page = u64::from(h) * (u64::from(w) + 4) * PAGE_WORK_FACTOR + PAGE_WORK;
+        let cost = READ_WORK * data.len() as u64 + page;
         let mut work = u64::MAX;
         assert_eq!(decode_jbig2_within(&data, None, w, h, usize::MAX, &mut work).unwrap(), whole);
-        let cost = u64::MAX - work;
-        assert!(cost >= u64::from(w) * u64::from(h), "a pixel at a time: {cost}");
+        assert_eq!(u64::MAX - work, cost, "its reading and its page");
         let mut work = cost;
         assert_eq!(decode_jbig2_within(&data, None, w, h, usize::MAX, &mut work).unwrap(), whole, "exactly enough");
         assert_eq!(work, 0);
         let mut work = cost + 7;
         decode_jbig2_within(&data, None, w, h, usize::MAX, &mut work).unwrap();
-        assert_eq!(work, 7, "only what it took");
+        assert_eq!(work, 7, "only what it was allowed");
         let mut work = cost - 1;
-        assert!(matches!(decode_jbig2_within(&data, None, w, h, usize::MAX, &mut work), Err(FilterError::Spent)), "a step short");
+        assert_eq!(decode_jbig2_within(&data, None, w, h, usize::MAX, &mut work).unwrap(), whole, "a step short of the page's allowance, which it doesn't need");
         assert_eq!(work, 0, "spends all that was left");
         // Nothing left: not read at all, so this garbage isn't reported as garbage.
         assert!(matches!(decode_jbig2_within(b"garbage", None, w, h, usize::MAX, &mut work), Err(FilterError::Spent)));
-        // Too little even for its page.
+        // Too little even for its reading, then for its page.
         let mut work = 3;
-        assert!(decode_jbig2_within(&data, None, w, h, usize::MAX, &mut work).is_err());
+        assert!(matches!(decode_jbig2_within(&data, None, w, h, usize::MAX, &mut work), Err(FilterError::Spent)));
         assert_eq!(work, 0);
-        // A region that can't be read after the one that can: the page fails having spent the
-        // first, and the segment it fails on, and that isn't being out of allowance.
+        let mut work = READ_WORK * data.len() as u64 + 3;
+        assert!(matches!(decode_jbig2_within(&data, None, w, h, usize::MAX, &mut work), Err(FilterError::Spent)), "read, but not decoded");
+        assert_eq!(work, 0);
+        // A region that can't be read after the one that can: the page fails having spent what it
+        // was allowed, and that isn't being out of allowance.
         let bad_region = [0, 0, 0, 9, 38, 0, 1, 0, 0, 0, 1, 0xFF];
         let mut work = u64::MAX;
-        assert!(decode_jbig2_within(&[&data[..], &bad_region].concat(), None, w, h, usize::MAX, &mut work).is_err());
-        assert_eq!(u64::MAX - work, cost + 1 + 4 * bad_region.len() as u64, "the first region, a segment more, and reading it");
+        assert!(matches!(decode_jbig2_within(&[&data[..], &bad_region].concat(), None, w, h, usize::MAX, &mut work), Err(FilterError::Corrupt { .. })));
+        assert_eq!(u64::MAX - work, cost + READ_WORK * bad_region.len() as u64);
         // Not a stream at all: it pays for being read, and globals count with it.
         let mut work = u64::MAX;
         assert!(matches!(decode_jbig2_within(b"garbage", Some(b"globals"), w, h, usize::MAX, &mut work), Err(FilterError::Corrupt { .. })));
-        assert_eq!(u64::MAX - work, 4 * 14);
+        assert_eq!(u64::MAX - work, READ_WORK * 14 + page);
+        // A larger page of noise, which a generic region codes least well, decodes within what its size allows.
+        let big = encode_jbig2_generic(&noise(2000, 2000), 2000, 2000).unwrap();
+        let mut work = u64::MAX;
+        assert!(decode_jbig2_within(&big, None, 2000, 2000, usize::MAX, &mut work).is_ok());
     }
 
     /// A refinement whose reference is offset right of it (GRREFERENCEDX above 0, as a refined text

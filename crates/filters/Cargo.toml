@@ -13,13 +13,15 @@ workspace = true
 [dependencies]
 # CCITT fax encoding and decoding (`encode_g4`, `decode_ccitt`): Remade With Rust.
 rusty_tiff.workspace = true
-# JBIG2 decoding (`decode_jbig2`); already in the tree through hayro.
-hayro-jbig2.workspace = true
+# JBIG2 decoding (`decode_jbig2`): Remade With Rust.
+rusty_jbig2.workspace = true
 flate2.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 # An independent CCITT decoder, to check `encode_g4` and `decode_ccitt` against.
 hayro-ccitt.workspace = true
+# An independent JBIG2 decoder (the vendored, patched copy), to check `encode_jbig2` against.
+hayro-jbig2.workspace = true
 proptest.workspace = true
 weezl.workspace = true
