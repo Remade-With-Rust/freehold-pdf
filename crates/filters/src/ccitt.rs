@@ -1,9 +1,8 @@
 //! CCITT fax for `CCITTFaxDecode` (ISO 32000-2 §7.4.6): Group 4 (ITU-T T.6) encoding, with `/K -1`,
-//! and decoding of Group 3 (T.4) and Group 4. The coding is the `fax` crate's and the decoding the
-//! `hayro-ccitt` crate's; this module checks what they are given and bounds what they give.
+//! and decoding of Group 3 (T.4) and Group 4. Both are Remade With Rust's `rusty_tiff::ccitt`;
+//! this module checks what it is given and bounds what it gives.
 
-use fax::encoder::Encoder;
-use fax::{Color, VecWriter};
+use rusty_tiff::ccitt::{self, Coding, FilterOptions, Options};
 
 use crate::FilterError;
 
@@ -33,21 +32,10 @@ pub fn encode_g4(data: &[u8], columns: u32, rows: u32) -> Result<Vec<u8>, Filter
         filter: "CCITTFaxDecode",
         detail: format!("{} bytes for {rows} rows of {columns} samples", data.len()),
     })?;
-    let mut encoder = Encoder::new(VecWriter::new());
-    for row in samples.chunks_exact(stride) {
-        let pels = (0..usize::from(width)).map(|x| {
-            let white = row.get(x / 8).is_some_and(|b| b & (0x80 >> (x % 8)) != 0);
-            if white { Color::White } else { Color::Black }
-        });
-        // `VecWriter` writes to memory: its error type has no values.
-        if let Err(never) = encoder.encode_line(pels, width) {
-            match never {}
-        }
-    }
-    match encoder.finish() {
-        Ok(writer) => Ok(writer.finish()),
-        Err(never) => match never {},
-    }
+    // A 1 bit is white: black is 0, as `/BlackIs1 false` has it.
+    let mut opts = Options::new(Coding::Group4, u32::from(width)).with_rows(rows);
+    opts.black_is_1 = false;
+    ccitt::encode(samples, &opts).map_err(|e| FilterError::Corrupt { filter: "CCITTFaxDecode", detail: e.to_string() })
 }
 
 /// The widest row [`decode_ccitt_within`] decodes: its row buffer stays within 128 KiB.
@@ -84,29 +72,42 @@ fn decode_ccitt(data: &[u8], p: &CcittParams, max_rows: u32) -> Result<Vec<u8>, 
     if rows == 0 {
         return Ok(Vec::new());
     }
-    let settings = hayro_ccitt::DecodeSettings {
-        columns,
-        rows,
-        end_of_block: p.end_of_block,
-        end_of_line: p.end_of_line,
-        // Group 3 rows on bytes may have end-of-line codes whatever `end_of_line` says (the filter
-        // always accepts them), with the fill starting each code on a byte or ending it on one (T.4's
-        // fill, as TIFF writes it). Read unaligned, the codes mark the rows either way; without
-        // codes, the rows are read on bytes. A reading that comes up short isn't tried the other
-        // way: data cut short would then read as other rows.
-        rows_are_byte_aligned: p.encoded_byte_align && (p.k < 0 || !starts_with_end_of_line(data)),
-        encoding: match p.k {
-            ..0 => hayro_ccitt::EncodingMode::Group4,
-            0 => hayro_ccitt::EncodingMode::Group3_1D,
-            k => hayro_ccitt::EncodingMode::Group3_2D { k: u32::try_from(k).unwrap_or(u32::MAX) },
-        },
-        invert_black: false,
-    };
     // u32 to usize: wasm32 and up have at least 32-bit usize.
-    let mut out = Rows::new(columns as usize, rows as usize, p.black_is_1);
-    // The rows decoded before damaged data are kept.
-    let _ = hayro_ccitt::decode(data, &mut out, &mut hayro_ccitt::DecoderContext::new(settings));
-    Ok(out.out)
+    let stride = (columns as usize).div_ceil(8);
+    let cap = stride.saturating_mul(rows as usize);
+    let coding = match p.k {
+        ..0 => Coding::Group4,
+        0 => Coding::Group3_1D,
+        _ => Coding::Group3_2D,
+    };
+    let mut options = Options::new(coding, columns).with_rows(rows);
+    options.black_is_1 = p.black_is_1;
+    options.max_output_bytes = cap;
+    // Group 3 rows on bytes may have end-of-line codes whatever `end_of_line` says (the filter
+    // always accepts them), with the fill starting each code on a byte or ending it on one (T.4's
+    // fill, as TIFF writes it). The decoder skips the fill before a Group 3 end-of-line code
+    // whatever `EncodedByteAlign` says, so the codes mark the rows either way; without codes, the
+    // rows are read on bytes. A reading that comes up short isn't tried the other way: data cut
+    // short would then read as other rows.
+    options.encoded_byte_align = p.encoded_byte_align && (p.k < 0 || !starts_with_end_of_line(data));
+    // `EndOfLine` makes the decoder require a code before every Group 3 row. Data without one before
+    // its first row has none, whatever the parameter says, and is read without them, as viewers
+    // read it.
+    let end_of_line = p.end_of_line && starts_with_end_of_line(data);
+    let filter = FilterOptions::new(options).with_end_of_line(end_of_line).with_end_of_block(p.end_of_block);
+    let mut out = match ccitt::decode_filter(data, &filter) {
+        Ok(decoded) => decoded.data,
+        // Damaged data (or more rows than `rows` before an end-of-block code): the rows decoded
+        // before the damage are kept, as viewers show them, read again up to the row it was on.
+        Err(e) if e.row > 0 => {
+            let mut before = filter.clone();
+            before.options.rows = Some(e.row.min(rows));
+            ccitt::decode_filter(data, &before.with_end_of_block(false)).map(|d| d.data).unwrap_or_default()
+        }
+        Err(_) => Vec::new(),
+    };
+    out.truncate(cap);
+    Ok(out)
 }
 
 /// The steps of reading a byte of fax code ([`decode_ccitt_within`]): noise takes 114 ns a byte of
@@ -192,18 +193,6 @@ impl Rows {
     }
 }
 
-impl hayro_ccitt::Decoder for Rows {
-    fn push_pixel(&mut self, white: bool) {
-        self.push(white, 1);
-    }
-    fn push_pixel_chunk(&mut self, white: bool, chunks: u32) {
-        self.push(white, (chunks as usize).saturating_mul(8));
-    }
-    fn next_line(&mut self) {
-        self.end_row();
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -244,7 +233,8 @@ mod tests {
         assert_eq!(u64::MAX - work, 4 * data.len() as u64);
     }
 
-    /// The rows decoded by an independent decoder (`hayro-ccitt`), as 1 for white and 0 for black.
+    /// The rows decoded by an independent decoder (`hayro-ccitt`, a dev-dependency kept as the
+    /// oracle), as 1 for white and 0 for black.
     pub(crate) fn decode(data: &[u8], columns: u32, rows: u32) -> Vec<Vec<bool>> {
         struct Rows(Vec<Vec<bool>>, Vec<bool>, usize);
         impl hayro_ccitt::Decoder for Rows {

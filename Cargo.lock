@@ -2353,9 +2353,9 @@ checksum = "b7ac824320a75a52197e8f2d787f6a38b6718bb6897a35142d749af3c0e8f4fe"
 
 [[package]]
 name = "flate2"
-version = "1.1.10"
+version = "1.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6e634e2e0ebac1ee034020da1ca582e17ffe4e0f5e985823721e168928136dcb"
+checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
 dependencies = [
  "crc32fast",
  "miniz_oxide 0.9.1",
@@ -4866,11 +4866,11 @@ dependencies = [
 name = "pdfcraft-filters"
 version = "0.18.2"
 dependencies = [
- "fax",
  "flate2",
  "hayro-ccitt",
  "hayro-jbig2",
  "proptest",
+ "rusty_tiff",
  "thiserror 2.0.21",
  "weezl 0.2.1",
 ]
@@ -6413,6 +6413,16 @@ dependencies = [
 name = "rusty_json_turbo-accel"
 version = "0.3.2"
 source = "git+https://github.com/Remade-With-Rust/rusty_json_turbo?rev=fedea2aa8025f4d7fd4eb02ea6041fbbee4d4d34#fedea2aa8025f4d7fd4eb02ea6041fbbee4d4d34"
+
+[[package]]
+name = "rusty_tiff"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b42486193d4b253b64c62ad780500e13a6c0a851fc9186180222db8eb54bd166"
+dependencies = [
+ "bytemuck",
+ "flate2",
+]
 
 [[package]]
 name = "ryu"
